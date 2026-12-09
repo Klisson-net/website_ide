@@ -1,0 +1,8 @@
+fadd: 200000 random cases nearest
+fmul: 200000 random cases nearest
+fdiv: 200000 random cases nearest
+ffma: 200000 random cases nearest
+fsqrt: 200000 random cases nearest
+fdiv(1, 3) = 0x1.555556p-2, fdivl(1, 3) = 0x1.555556p-2, ddivl(1, 3) = 0x1.5555555555555p-2
+fsqrt(2) = 0x1.6a09e6p+0, dsqrtl(2) = 0x1.6a09e667f3bcdp+0
+0 failures

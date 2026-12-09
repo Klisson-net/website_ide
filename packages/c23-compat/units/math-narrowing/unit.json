@@ -1,0 +1,18 @@
+{
+  "title": "fadd, fsub, fmul, fdiv, ffma, fsqrt and their faddl, daddl… forms: operations rounded once to a narrower type",
+  "reference": "ISO/IEC 9899:2024, 7.12.14 and F.10.11",
+  "provides": [
+    "fadd, faddl, daddl",
+    "fsub, fsubl, dsubl",
+    "fmul, fmull, dmull",
+    "fdiv, fdivl, ddivl",
+    "ffma, ffmal, dfmal",
+    "fsqrt, fsqrtl, dsqrtl"
+  ],
+  "identifiers": ["{fadd,fsub,fmul,fdiv,ffma,fsqrt}{,l}", "d{add,sub,mul,div,fma,sqrt}l"],
+  "testLinkFlags": ["-lc-printscan-long-double"],
+  "accuracy": {
+    "{fadd,fsub,fmul,fdiv,ffma,fsqrt}{,l}": 0.5,
+    "d{add,sub,mul,div,fma,sqrt}l": 0.5
+  }
+}

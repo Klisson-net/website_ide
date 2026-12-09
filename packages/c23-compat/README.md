@@ -34,12 +34,13 @@ It is an **overlay**: extra headers and a small static library that sit beside t
 | [`math-minmax`](units/math-minmax)               | `fmaximum`, `fminimum` and their `_mag`, `_num` and `_mag_num` forms in `<math.h>`                                                                               | New functions                |
 | [`math-ieee-bits`](units/math-ieee-bits)         | `nextup`, `nextdown`, `llogb`, `canonicalize`, `FP_LLOGB0`, `FP_LLOGBNAN`, `iscanonical`, `issignaling`, `issubnormal`, `iszero` in `<math.h>`                   | New functions and macros     |
 | [`float-snan`](units/float-snan)                 | `FLT_SNAN`, `DBL_SNAN`, `LDBL_SNAN` and `*_IS_IEC_60559` in `<float.h>`                                                                                          | Macros only                  |
+| [`math-narrowing`](units/math-narrowing)         | `fadd`, `fsub`, `fmul`, `fdiv`, `ffma`, `fsqrt` and their `…l` and `d…l` forms in `<math.h>`: one operation rounded once to a narrower type                      | New functions                |
 
 "Declarations only" means the C library already contains the function but declares it only for POSIX or GNU programs, so a strict `-std=c23` program cannot call it.
 
 Still missing, and planned as separate tasks (proposed in the handbook checklist):
 
-- **REL-01c**, the rest of it: the functions that approximate (`sinpi` and the other π functions, `exp10m1`, `exp2m1`, `logp1`, `log2p1`, `log10p1`, `compoundn`, `pown`, `powr`, `rootn`, `rsqrt`), the narrowing operations (`fadd`, `dmull`, …), the type-generic macros of `<tgmath.h>` for the new functions, and the version macros of `<math.h>` and `<tgmath.h>`.
+- **REL-01c**, the rest of it: the functions that approximate (`sinpi` and the other π functions, `exp10m1`, `exp2m1`, `logp1`, `log2p1`, `log10p1`, `compoundn`, `pown`, `powr`, `rootn`, `rsqrt`), the type-generic macros of `<tgmath.h>` for the new functions, and the version macros of `<math.h>` and `<tgmath.h>`.
 
 `totalorder`, `totalordermag`, `getpayload`, `setpayload` and `setpayloadsig` are not planned. C23 declares them only for implementations that define `__STDC_IEC_60559_BFP__` and programs that define `__STDC_WANT_IEC_60559_EXT__` (Annex F). This target defines neither, because WebAssembly has no floating-point exceptions or rounding modes.
 
@@ -211,7 +212,7 @@ When the last unit is gone, or the runtime no longer needs any of it:
 3. for a project whose standard is in `standards` (today `c23` and `c2y`), places `c23-compat/` in the compiler's working directory, adds `compileFlags` to every compile step and adds `linkInputs` after the program's object files on the link step;
 4. for every other standard, adds nothing.
 
-The overlay is 32 files, 105 KB uncompressed (the archive is 67 KB).
+The overlay is 33 files, 118 KB uncompressed (the archive is 79 KB).
 
 ## Known limits
 
@@ -219,6 +220,7 @@ The overlay is 32 files, 105 KB uncompressed (the archive is 67 KB).
 - **Invalid `strfrom*` formats.** C23 leaves anything other than `%[.precision]` followed by one of `a A e E f F g G` undefined. These functions store an empty string, set `errno` to `EINVAL` and return -1.
 - **Clang 21 crashes on `fmaximum_numl` and `fminimum_numl`.** It treats them as builtins and cannot lower the long double ones for WebAssembly. Unit `math-minmax` declares them with an assembler name, which makes Clang call the function instead. Remove that once the pinned Clang compiles `__builtin_fmaximum_numl`.
 - **No floating-point exceptions.** WebAssembly has none, so the "invalid" and "inexact" exceptions that C23 describes for `fromfp`, `fromfpx` and signaling NaNs cannot be observed. `fromfp` and its relatives raise them where `<fenv.h>` defines them; the `fmaximum` family and `canonicalize` do not, and would need to on a target with exceptions.
+- **The C library's `fma` loses the sign of a zero when the product underflows.** `fma(-0x1p-600, 0x1p-600, 0.0)` returns +0, where the exact result is negative and rounds to −0 (glibc gives −0). C23 did not change `fma`, so this module leaves it as it is; the narrowing `ffma`, `ffmal` and `dfmal` do not depend on it. Not reported upstream yet.
 - **Single thread.** `call_once` assumes the single-threaded `wasm32-wasip1` target. A threaded target would need the C library's implementation.
 - **Tested in Chromium only** (headless Chromium 158, through the same compiler and WASI host), like WEB-01. Firefox and Safari follow with the runtime's browser matrix (F-03, WEB-05).
 - **Not everything can be checked automatically.** [CONFORMANCE.md](CONFORMANCE.md#what-the-checks-cannot-prove) lists what the checks cannot prove, such as `restrict` qualifiers (reviewed by hand) and undefined behaviour.

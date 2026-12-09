@@ -118,12 +118,12 @@ Toolchain: @yowasp/clang 21.1.4-3 (clang version 21.1.4 (https://github.com/YoWA
 | `<math.h>` | getpayload | missing | missing |  | optional |
 | `<math.h>` | setpayload | missing | missing |  | optional |
 | `<math.h>` | setpayloadsig | missing | missing |  | optional |
-| `<math.h>` | fadd, faddl, daddl | missing | missing |  | REL-01c |
-| `<math.h>` | fsub, fsubl, dsubl | missing | missing |  | REL-01c |
-| `<math.h>` | fmul, fmull, dmull | missing | missing |  | REL-01c |
-| `<math.h>` | fdiv, fdivl, ddivl | missing | missing |  | REL-01c |
-| `<math.h>` | ffma, ffmal, dfmal | missing | missing |  | REL-01c |
-| `<math.h>` | fsqrt, fsqrtl, dsqrtl | missing | missing |  | REL-01c |
+| `<math.h>` | fadd, faddl, daddl | missing | provided | [math-narrowing](units/math-narrowing) | REL-01c |
+| `<math.h>` | fsub, fsubl, dsubl | missing | provided | [math-narrowing](units/math-narrowing) | REL-01c |
+| `<math.h>` | fmul, fmull, dmull | missing | provided | [math-narrowing](units/math-narrowing) | REL-01c |
+| `<math.h>` | fdiv, fdivl, ddivl | missing | provided | [math-narrowing](units/math-narrowing) | REL-01c |
+| `<math.h>` | ffma, ffmal, dfmal | missing | provided | [math-narrowing](units/math-narrowing) | REL-01c |
+| `<math.h>` | fsqrt, fsqrtl, dsqrtl | missing | provided | [math-narrowing](units/math-narrowing) | REL-01c |
 | `<math.h>` | iscanonical, issignaling, issubnormal, iszero | missing | provided | [math-ieee-bits](units/math-ieee-bits) | REL-01c |
 | `<math.h>` | FP\_INT\_\* rounding macros | missing | provided | [math-rounding](units/math-rounding) | REL-01c |
 | `<math.h>` | FP\_LLOGB0, FP\_LLOGBNAN | missing | provided | [math-ieee-bits](units/math-ieee-bits) | REL-01c |

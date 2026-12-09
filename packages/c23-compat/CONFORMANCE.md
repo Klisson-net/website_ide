@@ -131,6 +131,13 @@ Clause numbers follow ISO/IEC 9899:2024 (N3220 numbering). The letters refer to 
 - The `*_IS_IEC_60559` macros are 1 and usable in `#if`, and the types have the binary32, binary64 and binary128 precision and exponent range. The signaling NaN macros have their types and initialize static, automatic and `constexpr` objects with a signaling NaN, also behind unary `+` and `-`. B.
 - No cross-check: on the CI runner these macros come from Clang 18's `<float.h>`, which lacks them.
 
+### math-narrowing — `fadd`, `fsub`, `fmul`, `fdiv`, `ffma`, `fsqrt` and their `l` and `dl` forms (7.12.14, F.10.11)
+
+- Exact types of the 18 functions (A). `FP_FAST_FADD` and the other `FP_FAST_*` macros of 7.12 are not defined, since these functions are slower than the operation in the wider type.
+- Each result is the exact result rounded once to the narrower type, as F.10.11 requires, never rounded first to the argument type and then again. The unit computes in the argument type, rounded to odd (Boldo and Melquiond, 2008), using the exact rounding error of the operation, then converts once. B: 200 000 random cases each for `fadd`, `fmul`, `fdiv`, `ffma` and `fsqrt` against an exact `long double` reference; cases where rounding twice gives a different result, checked against glibc first (`fadd(1, 0x1p-24 + 0x1p-60)`, a `fdiv` whose quotient lies 2⁻⁵⁴ above a `float` tie…), for every function; signed zeros of exact and underflowing results; the overflow and underflow thresholds; infinities and NaNs. Each function is also called through a pointer.
+- C: identical to glibc on 8 289 lines in C23 and C2y (special values, random pairs, and 4 000 cases next to a tie of the narrower type, with every sign), with `long double` arguments that x87 and binary128 both represent exactly. K: 114 216 cases (6 016 to 7 032 per function: edge values, random arguments, and arguments next to a tie or a power of 2), every result correctly rounded.
+- The cross-check found that the C library's `fma` returns +0 for `fma(-0x1p-600, 0x1p-600, +0.0)`, where the result must be −0 (see the README's known limits). The unit no longer relies on it there, and B and C cover those cases.
+
 ## Fault injection
 
 To check that the checks catch real mistakes, each fault below was planted in a clean tree, the relevant checks were run, and the file was restored (2026-12-07).
@@ -188,6 +195,22 @@ The REL-01c part 1 units, planted the same way on 2026-12-09:
 | `llogb(±∞)` falls through to `ilogb`                          | **not caught**: same result here |
 
 The last one cannot be observed on this target: `ilogb(∞)` is `INT_MAX`, and `long` is as wide as `int`, so `LONG_MAX` is the same value. The cross-check runs on a 64-bit native target but compares only the target-independent spelling `LONG_MAX`, and glibc's own `llogb` gives it.
+
+The REL-01c part 2 units, planted the same way on 2026-12-09 (K is `pnpm accuracy`). The first run missed three faults in some checks; the tests named below were added, and the table shows the second run.
+
+| Fault planted                                                                 | Caught by                                              |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `math-narrowing`: the round-to-odd step removed, so results are rounded twice | B (15 failures), C (1 896 of 8 289 lines), K           |
+| `math-narrowing`: the round-to-odd step moves away from the exact value       | B, C, K                                                |
+| `fmul` ignores the rounding error of the product                              | B, K (1 294 of 6 256 results)                          |
+| `fdiv` takes the remainder's sign without the divisor's                       | B, after the ties were added with every sign; K        |
+| `fsqrt` reads the remainder with the wrong sign                               | B; K, after neighbours of exact squares were added     |
+| `ffma` uses the C library's `fma` when the product underflows                 | B, C; K, after products far below the range were added |
+| `ffma` without the rule for an infinite addend                                | B, C, K                                                |
+| `daddl` declared to return `float`                                            | the overlay build (the definition conflicts with it)   |
+| `ffma` drops the last of its three error terms                                | **not caught**, see below                              |
+
+The last one may not be observable: that term decides the rounding only when the larger parts of the result add up exactly, and no case among 20 million built for it near ties changed the result when it was removed. The code keeps it, since the argument that the result is correctly rounded counts it.
 
 A twelfth fault, `vswprintf` returning the count after a failed write, turned out to change nothing: the formatting engine already returns −1 for a failed write.
 

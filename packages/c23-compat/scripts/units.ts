@@ -39,6 +39,14 @@ export interface UnitMetadata {
    * the second implementation does not have the function yet.
    */
   readonly crossCheckSkipped?: string;
+  /**
+   * For a unit whose functions approximate a mathematical result: the largest
+   * error `pnpm accuracy` accepts for each function, in units in the last
+   * place (ulps) of its result type, after brace expansion of the names. 0.5
+   * means correctly rounded: every result must equal the exact result
+   * rounded to nearest. The unit's accuracy.c prints the cases to check.
+   */
+  readonly accuracy?: Readonly<Record<string, number>>;
 }
 
 export interface Unit extends UnitMetadata {
@@ -69,6 +77,11 @@ export interface Unit extends UnitMetadata {
    * (WebAssembly) and with a native C library that has the same functions.
    */
   readonly crossCheck: string | null;
+  /**
+   * `accuracy.c`: a program that prints "function arguments = result" lines
+   * for `pnpm accuracy` to compare with MPFR, for the functions in `accuracy`.
+   */
+  readonly accuracyTest: string | null;
 }
 
 const UNIT_ID = /^[a-z0-9][a-z0-9_-]*$/;
@@ -129,6 +142,27 @@ function parseMetadata(id: string, text: string): UnitMetadata {
   if (value.crossCheckSkipped !== undefined && typeof value.crossCheckSkipped !== "string") {
     throw new Error(`units/${id}/unit.json: "crossCheckSkipped" must be a string`);
   }
+  let accuracy: Record<string, number> | undefined;
+  if (value.accuracy !== undefined) {
+    const bounds = value.accuracy;
+    if (typeof bounds !== "object" || bounds === null || Array.isArray(bounds)) {
+      throw new Error(`units/${id}/unit.json: "accuracy" must map function names to ulps`);
+    }
+    accuracy = {};
+    for (const [pattern, bound] of Object.entries(bounds as Record<string, unknown>)) {
+      if (typeof bound !== "number" || !(bound >= 0.5)) {
+        throw new Error(
+          `units/${id}/unit.json: accuracy "${pattern}" must be a number of ulps, at least 0.5`,
+        );
+      }
+      for (const name of expandBraces(pattern)) {
+        if (!IDENTIFIER.test(name) || name in accuracy) {
+          throw new Error(`units/${id}/unit.json: accuracy lists "${name}" twice or badly`);
+        }
+        accuracy[name] = bound;
+      }
+    }
+  }
   const known = new Set([
     "title",
     "reference",
@@ -137,6 +171,7 @@ function parseMetadata(id: string, text: string): UnitMetadata {
     "replaces",
     "testLinkFlags",
     "crossCheckSkipped",
+    "accuracy",
   ]);
   const unknown = Object.keys(value).filter((key) => !known.has(key));
   if (unknown.length > 0)
@@ -151,6 +186,7 @@ function parseMetadata(id: string, text: string): UnitMetadata {
     ...(value.crossCheckSkipped === undefined
       ? {}
       : { crossCheckSkipped: value.crossCheckSkipped }),
+    ...(accuracy === undefined ? {} : { accuracy }),
   };
 }
 
@@ -204,6 +240,13 @@ export function loadUnits(dir: string = UNITS_DIR): Unit[] {
     }
     const crossCheckPath = join(unitDir, "crosscheck.c");
     const crossCheck = existsSync(crossCheckPath) ? readFileSync(crossCheckPath, "utf8") : null;
+    const accuracyPath = join(unitDir, "accuracy.c");
+    const accuracyTest = existsSync(accuracyPath) ? readFileSync(accuracyPath, "utf8") : null;
+    if ((accuracyTest === null) !== (metadata.accuracy === undefined)) {
+      throw new Error(
+        `units/${id}: accuracy.c and the "accuracy" bounds in unit.json go together (both or neither)`,
+      );
+    }
     if ((crossCheck === null) === (metadata.crossCheckSkipped === undefined)) {
       throw new Error(
         `units/${id}: add crosscheck.c, or explain in unit.json "crossCheckSkipped" why there is none (not both)`,
@@ -225,6 +268,7 @@ export function loadUnits(dir: string = UNITS_DIR): Unit[] {
       asmTests,
       sameTests,
       crossCheck,
+      accuracyTest,
     });
   }
   return units;

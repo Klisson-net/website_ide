@@ -92,13 +92,14 @@ The unit lists the functions in `replaces` in `unit.json`. `pnpm check` then ver
 
 Run them in `packages/c23-compat`, or from the repository root with `pnpm --filter @klisson/c23-compat <command>`.
 
-| Command                                | What it does                                                                                       |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `pnpm check`                           | All checks below, with the pinned toolchain (about two minutes). CI runs it on every pull request. |
-| `pnpm crosscheck`                      | Builds each `crosscheck.c` natively and for WebAssembly and compares the output. CI runs it too.   |
-| `pnpm check --markdown > INVENTORY.md` | The same, then rewrites [INVENTORY.md](INVENTORY.md). Commit it whenever an item's status changes. |
-| `pnpm build`                           | Writes the overlay and `manifest.json` to `dist/` for the runtime to bundle.                       |
-| `pnpm test`                            | Fast checks without the compiler: units, inventory and generated headers agree.                    |
+| Command                                | What it does                                                                                                     |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`                           | All checks below, with the pinned toolchain (about two minutes). CI runs it on every pull request.               |
+| `pnpm crosscheck`                      | Builds each `crosscheck.c` natively and for WebAssembly and compares the output. CI runs it too.                 |
+| `pnpm check --markdown > INVENTORY.md` | The same, then rewrites [INVENTORY.md](INVENTORY.md). Commit it whenever an item's status changes.               |
+| `pnpm accuracy`                        | Compares the results of the math functions with GNU MPFR and checks each function's error bound. CI runs it too. |
+| `pnpm build`                           | Writes the overlay and `manifest.json` to `dist/` for the runtime to bundle.                                     |
+| `pnpm test`                            | Fast checks without the compiler: units, inventory and generated headers agree.                                  |
 
 `pnpm check`:
 
@@ -115,6 +116,8 @@ Run them in `packages/c23-compat`, or from the repository root with `pnpm --filt
 11. for a unit that `replaces` functions: checks that C23 and C2y programs call the replacements and C17 programs never do, that the archive defines them, and that each `same-*.c` prints the same with and without the overlay.
 
 `pnpm crosscheck` compiles each unit's `crosscheck.c` with the native compiler (`clang`, or `KLISSON_NATIVE_CC`) and C library, runs it in UTC, then builds it for WebAssembly with the overlay in C23 and C2y, and requires identical output. CI runs it on Ubuntu 24.04 (Clang 18, glibc 2.39).
+
+`pnpm accuracy` checks the functions that approximate a mathematical result, such as `fadd` or `sinpi`. Each such unit has an `accuracy.c` that prints one line per case, `function arguments = result`, in C's hexadecimal notation. The script runs it for WebAssembly with the overlay and passes the lines to [`scripts/mpfr-reference.c`](scripts/mpfr-reference.c), a native program built against [GNU MPFR](https://www.mpfr.org/), which computes each exact value and the error of the result in units in the last place (ulps) of its type. Each function's largest error must stay within its bound in `unit.json` (`"accuracy"`); a bound of 0.5 means correctly rounded, so every result must then be the exact value rounded to nearest. NaNs, infinities and signed zeros must match exactly. `pnpm accuracy <unit>` checks only that unit. It needs a native C compiler and MPFR 4.2 or later with its headers (`apt-get install libmpfr-dev` on Debian and Ubuntu, `brew install mpfr` on macOS); CI installs MPFR 4.2.1 on Ubuntu 24.04. MPFR is only a test tool: nothing of it goes into the overlay or into programs.
 
 The probes use the same Clang, LLD and wasi-libc as the browser (`@yowasp/clang`, run by Node.js), and run programs under the IDE's WASI host (`@bjorn3/browser_wasi_shim`).
 
@@ -140,14 +143,16 @@ units/memset_explicit/
   crosscheck.c         a program whose output must equal a native C library's
   same-*.c             for a unit that replaces functions: programs using only what
                        C17 had, whose output must not change with the overlay
+  accuracy.c           for functions that approximate a result: prints the cases
+                       that `pnpm accuracy` compares with MPFR (optional)
 ```
 
-`unit.json` may also give `testLinkFlags` for the unit's test, as `strfrom` does to link the long-double `printf` support. `identifiers` may use braces, as in `"stdc_leading_zeros{,_uc,_us}"`, and may be empty for a unit that only `replaces` functions. A unit without `crosscheck.c` must say why in `crossCheckSkipped`, usually because the native C library does not have the function yet.
+`unit.json` may also give `testLinkFlags` for the unit's test, as `strfrom` does to link the long-double `printf` support, and, with `accuracy.c`, `accuracy`: the largest error `pnpm accuracy` accepts for each function, in ulps, as in `{"fadd{,l}": 0.5}`. `identifiers` may use braces, as in `"stdc_leading_zeros{,_uc,_us}"`, and may be empty for a unit that only `replaces` functions. A unit without `crosscheck.c` must say why in `crossCheckSkipped`, usually because the native C library does not have the function yet.
 
 ## Adding a unit
 
 1. Check [INVENTORY.md](INVENTORY.md). If the item is not listed, add it to [inventory.ts](inventory.ts) with a probe and `upstream: "missing"` (or `"hidden"`), and run `pnpm check` to confirm the status.
-2. Create `units/<id>/` with `unit.json` (including `identifiers`), the header additions or new header, the sources, `test.c` and `test.expected.txt`, and `crosscheck.c` where the native C library has the function. Copy an existing unit of the same kind. In `test.c`, assert each function's exact C23 type, as the other units do.
+2. Create `units/<id>/` with `unit.json` (including `identifiers`), the header additions or new header, the sources, `test.c` and `test.expected.txt`, and `crosscheck.c` where the native C library has the function. For a function that approximates a mathematical result, add `accuracy.c` and the `accuracy` bounds. Copy an existing unit of the same kind. In `test.c`, assert each function's exact C23 type, as the other units do.
 3. Follow the rules:
    - Declare things only for C23 and later. The wrappers already do this for `extends/`; a new header in `include/` should `#error` below C23, as `stdbit.h` does.
    - Use reserved names (`__klisson_…`, `__KLISSON_…`) for anything that is not part of the standard, and no parameter names in declarations.
@@ -155,7 +160,7 @@ units/memset_explicit/
    - Do not define a header's `__STDC_VERSION_*_H__` macro unless the header is then complete.
    - Where C23 leaves behaviour undefined and the unit chooses something, write it in a comment and test it.
    - Mark every file that ends up in programs `SPDX-License-Identifier: MIT-0` (see [Licence](#licence)).
-4. Run `pnpm check` and `pnpm crosscheck`, then `pnpm check --markdown > INVENTORY.md`, add the unit to [CONFORMANCE.md](CONFORMANCE.md) and its upstream patch to [UPSTREAM.md](UPSTREAM.md), re-pin the toolchain bundle (see [Updating a unit](#updating-a-unit)), and commit with the task ID.
+4. Run `pnpm check`, `pnpm crosscheck` and, for a unit with `accuracy.c`, `pnpm accuracy`, then `pnpm check --markdown > INVENTORY.md`, add the unit to [CONFORMANCE.md](CONFORMANCE.md) and its upstream patch to [UPSTREAM.md](UPSTREAM.md), re-pin the toolchain bundle (see [Updating a unit](#updating-a-unit)), and commit with the task ID.
 
 ## Updating a unit
 
@@ -192,7 +197,7 @@ Programs need no change: they keep including the standard header and calling the
 When the last unit is gone, or the runtime no longer needs any of it:
 
 1. Remove the overlay from the runtime: the `standards`, `compileFlags` and `linkInputs` from `dist/manifest.json`, and the bundled `c23-compat/` files (WEB-02, WEB-05).
-2. Remove the CI steps `pnpm --filter @klisson/c23-compat check` and `pnpm --filter @klisson/c23-compat crosscheck` in `.github/workflows/ci.yml`.
+2. Remove the CI steps `pnpm --filter @klisson/c23-compat check`, `crosscheck` and `accuracy`, and the MPFR installation before them, in `.github/workflows/ci.yml`, and their rows in the root `AGENTS.md`.
 3. Remove the `./packages/c23-compat` reference in the root `tsconfig.json`, the `packages/c23-compat/INVENTORY.md` line in `.prettierignore` and the row in the root README's workspace layout.
 4. Delete `packages/c23-compat/` and run `pnpm install` to drop its dependencies from `pnpm-lock.yaml`.
 5. Search the repository for `c23-compat` and `c23compat`; nothing should remain.
@@ -224,6 +229,6 @@ The overlay is 32 files, 105 KB uncompressed (the archive is 67 KB).
 
 ## Licence
 
-The files that end up inside compiled programs (everything in `units/`) are licensed under [MIT-0](units/LICENSE), so programs that learners build and share carry no conditions from Klisson. The scripts that build and check the module are part of the Klisson platform and follow the repository's licence, AGPL-3.0-or-later. The package's `license` field, `AGPL-3.0-or-later AND MIT-0`, records both.
+The files that end up inside compiled programs (everything in `units/`) are licensed under [MIT-0](units/LICENSE), so programs that learners build and share carry no conditions from Klisson. The scripts that build and check the module are part of the Klisson platform and follow the repository's licence, AGPL-3.0-or-later. GNU MPFR (LGPL-3.0-or-later), which `pnpm accuracy` uses as its reference, is only linked into that native test program and never distributed. The package's `license` field, `AGPL-3.0-or-later AND MIT-0`, records both.
 
 C23 references are to ISO/IEC 9899:2024. The implementation is original; no code was copied from other C libraries.

@@ -27,6 +27,7 @@ const fakeUnit = (id: string, parts: Partial<Unit>): Unit => ({
   asmTests: new Map(),
   sameTests: new Map(),
   crossCheck: null,
+  accuracyTest: null,
   ...parts,
 });
 
@@ -79,6 +80,7 @@ describe("units", () => {
         ...[...unit.failTests.values()].map((test) => test.source),
         ...[...unit.asmTests.values()].map((test) => test.source),
         unit.crossCheck ?? "/* SPDX-License-Identifier: MIT-0 */",
+        unit.accuracyTest ?? "/* SPDX-License-Identifier: MIT-0 */",
       ]) {
         expect(source, unit.id).toContain("SPDX-License-Identifier: MIT-0");
       }
@@ -105,6 +107,18 @@ describe("units", () => {
       for (const match of headers.matchAll(/__asm__\("__klisson_c23_(\w+)"\)/g)) {
         expect(unit.replaces, unit.id).toContain(match[1]);
       }
+    }
+  });
+
+  it("give accuracy bounds only to functions they declare", () => {
+    // `pnpm accuracy` checks that accuracy.c has cases for each of them.
+    for (const unit of units) {
+      const bounded = Object.keys(unit.accuracy ?? {});
+      expect(
+        bounded.filter((name) => !unit.identifiers.includes(name)),
+        unit.id,
+      ).toEqual([]);
+      expect(unit.accuracyTest === null, unit.id).toBe(bounded.length === 0);
     }
   });
 

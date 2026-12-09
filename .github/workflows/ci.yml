@@ -37,6 +37,10 @@ jobs:
       # Runs the same C programs against the runner's native glibc as a second
       # implementation of the C23 functions (needs the preinstalled Clang 18).
       - run: pnpm --filter @klisson/c23-compat crosscheck
+      # Compares the C23 math functions with GNU MPFR, which rounds every result
+      # correctly. MPFR is only a test tool: none of it goes into the overlay.
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libmpfr-dev
+      - run: pnpm --filter @klisson/c23-compat accuracy
 
   # The job keeps its name: the "main: require CI" ruleset requires this check.
   web:

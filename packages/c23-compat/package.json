@@ -5,6 +5,7 @@
   "license": "AGPL-3.0-or-later AND MIT-0",
   "type": "module",
   "scripts": {
+    "accuracy": "node scripts/accuracy.ts",
     "build": "node scripts/build.ts",
     "check": "node scripts/check.ts",
     "crosscheck": "node scripts/crosscheck.ts",

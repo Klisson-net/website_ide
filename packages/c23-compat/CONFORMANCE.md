@@ -138,6 +138,14 @@ Clause numbers follow ISO/IEC 9899:2024 (N3220 numbering). The letters refer to 
 - C: identical to glibc on 8 289 lines in C23 and C2y (special values, random pairs, and 4 000 cases next to a tie of the narrower type, with every sign), with `long double` arguments that x87 and binary128 both represent exactly. K: 114 216 cases (6 016 to 7 032 per function: edge values, random arguments, and arguments next to a tie or a power of 2), every result correctly rounded.
 - The cross-check found that the C library's `fma` returns +0 for `fma(-0x1p-600, 0x1p-600, +0.0)`, where the result must be −0 (see the README's known limits). The unit no longer relies on it there, and B and C cover those cases.
 
+### math-pi — `sinpi`, `cospi`, `tanpi`, `asinpi`, `acospi`, `atanpi`, `atan2pi` (7.12.4.8 to 7.12.4.14, F.10.1.8 to F.10.1.14)
+
+- Exact types of the 21 functions (A).
+- B, for each type: every special value of F.10.1.8 to F.10.1.14 (signed zeros; `sinpi(±n)` is ±0, `cospi(n + ½)` is +0, and `tanpi` is ±0 at integers and ±∞ at half-integers with the signs the standard gives for even and odd n, also for arguments so large that every value of the type is an integer; NaNs for infinities and outside [−1, 1]; the eleven rules of `atan2pi`); the other exact results, `asinpi(±1)`, `acospi(−1)`, `acospi(0)`, `atanpi(±1)` and `atan2pi(±y, ±y)`; values known in closed form (±√½ at the quarter turns, also after a large multiple of 2, and 1/6, 1/3, 2/3 for the arc functions of ±½); symmetries and periods, bit for bit, on 4 000 random arguments per type, with the ranges of the results; monotonicity where the method switches from the sine series to the cosine series; and 4 000 tiny arguments per type, down to the smallest subnormal and next to the smallest normal value, against πx and x/π computed separately in `long double`. Each function is called through a pointer.
+- K: 50 796 cases (2 316 to 2 436 per function): special values, random arguments over the whole range, tiny and subnormal arguments, arguments next to the multiples of ½ and next to ±1, and `atan2pi` with |y| close to |x| or far from it. Every `float` and `double` result, and every `sinpil`, `cospil` and `tanpil` result, is correctly rounded (bound 0.501 ulp). `asinpil`, `acospil`, `atanpil` and `atan2pil` stay within 1.34 ulps (bound 2): they keep the error of the C library's `asinl`, `acosl`, `atanl` and `atan2l`. A larger run with another seed, 945 756 cases, found one result that is not correctly rounded, `cospi(-0x1.99eda23e3611ep-3)`, with an error of 0.50004 ulp (the exact value lies within 2⁻¹⁴ ulp of a midpoint, which the method allows), and the `long double` arc functions within 1.75 ulps.
+- No C: glibc 2.39 on the CI runner does not have these functions (glibc 2.41 added them).
+- The first accuracy run found a result rounded twice: `sinpi(0x1.b78eea68fa92p-1025)`, 0.753 ulp. Rounding to odd before scaling down keeps only one extra bit for results just below the smallest normal value, where two are needed. The unit now corrects that rounding exactly (`scale` in `src/pair.h`), and B and K test that edge.
+
 ## Fault injection
 
 To check that the checks catch real mistakes, each fault below was planted in a clean tree, the relevant checks were run, and the file was restored (2026-12-07).
@@ -211,6 +219,28 @@ The REL-01c part 2 units, planted the same way on 2026-12-09 (K is `pnpm accurac
 | `ffma` drops the last of its three error terms                                | **not caught**, see below                              |
 
 The last one may not be observable: that term decides the rounding only when the larger parts of the result add up exactly, and no case among 20 million built for it near ties changed the result when it was removed. The code keeps it, since the argument that the result is correctly rounded counts it.
+
+The `math-pi` unit, planted the same way on 2026-12-09 (it has no C):
+
+| Fault planted                                                 | Caught by                        |
+| ------------------------------------------------------------- | -------------------------------- |
+| the quadrant taken modulo 2 instead of 4                      | B (465 failures), K              |
+| `cospi(n + ½)` returns −0 when n mod 4 is 3                   | B, K                             |
+| `sinpi(−n)` returns +0                                        | B (230 failures), K              |
+| `tanpi(n + ½)` returns +∞ for odd n                           | B, K                             |
+| the sine series divides t⁵ by 4! instead of 5!                | B, K                             |
+| a coefficient of the cosine series with the wrong sign        | B, K                             |
+| π held in one part instead of two                             | B (1 929 failures), K (0.83 ulp) |
+| `sinpi` without its scaled path for tiny arguments            | B, K (1.005 ulps)                |
+| subnormal results rounded from the high part alone            | B (200 failures), K (0.59 ulp)   |
+| `asinpil` without its scaled path for tiny arguments          | B; K, but within its 2-ulp bound |
+| `atan2pi(±0, x < 0)` returns ±0                               | B, K                             |
+| `atan2pi(y, −y)` returns ¼ instead of ¾                       | B, K                             |
+| the scaled path of `atan2pi` off by one in the exponent       | B (11 065 failures), K           |
+| `sinpif` rounds the `double` pair to nearest, then to `float` | **not caught**, see below        |
+| 1/π held in one part instead of two                           | **not caught**, see below        |
+
+The last two change results too rarely to be seen. Rounding twice changes a `float` result only when the `double` value falls exactly on a midpoint between two floats, about once in 2²⁹ arguments. A one-part 1/π is off by 2⁻¹¹³, far below the precision of a `float` or `double` result, and it leaves the `long double` arc functions within their 2-ulp bound. The code keeps both, since the argument that the results are correctly rounded counts on them.
 
 A twelfth fault, `vswprintf` returning the count after a failed write, turned out to change nothing: the formatting engine already returns −1 for a failed write.
 

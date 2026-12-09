@@ -1,0 +1,6 @@
+sinpif(1/4) = 0x1.6a09e6p-1, asinpif(1/2) = 0x1.555556p-3, acospif(-1/2) = 0x1.555556p-1
+sinpi(1/4) = 0x1.6a09e667f3bcdp-1, asinpi(1/2) = 0x1.5555555555555p-3, acospi(-1/2) = 0x1.5555555555555p-1
+sinpil(1/4) = 0x1.6a09e667f3bcc908b2fb1366ea95p-1, asinpil(1/2) = 0x1.5555555555555555555555555556p-3, acospil(-1/2) = 0x1.5555555555555555555555555556p-1
+tanpi(1/2) = inf, tanpi(-1/2) = -inf, cospi(1/2) = 0x0p+0, atan2pi(-0, -1) = -0x1p+0
+symmetries, ranges and tiny arguments: 4000 random arguments each per type
+0 failures

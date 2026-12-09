@@ -78,13 +78,13 @@ Toolchain: @yowasp/clang 21.1.4-3 (clang version 21.1.4 (https://github.com/YoWA
 | `<wchar.h>` | wcsstr keeps const | missing | missing |  | REL-01d |
 | `<wchar.h>` | wmemchr keeps const | missing | missing |  | REL-01d |
 | `<wchar.h>` | \_\_STDC\_VERSION\_WCHAR\_H\_\_ | missing | missing |  | REL-01d |
-| `<math.h>` | acospi | missing | missing |  | REL-01c |
-| `<math.h>` | asinpi | missing | missing |  | REL-01c |
-| `<math.h>` | atanpi | missing | missing |  | REL-01c |
-| `<math.h>` | atan2pi | missing | missing |  | REL-01c |
-| `<math.h>` | cospi | missing | missing |  | REL-01c |
-| `<math.h>` | sinpi | missing | missing |  | REL-01c |
-| `<math.h>` | tanpi | missing | missing |  | REL-01c |
+| `<math.h>` | acospi | missing | provided | [math-pi](units/math-pi) | REL-01c |
+| `<math.h>` | asinpi | missing | provided | [math-pi](units/math-pi) | REL-01c |
+| `<math.h>` | atanpi | missing | provided | [math-pi](units/math-pi) | REL-01c |
+| `<math.h>` | atan2pi | missing | provided | [math-pi](units/math-pi) | REL-01c |
+| `<math.h>` | cospi | missing | provided | [math-pi](units/math-pi) | REL-01c |
+| `<math.h>` | sinpi | missing | provided | [math-pi](units/math-pi) | REL-01c |
+| `<math.h>` | tanpi | missing | provided | [math-pi](units/math-pi) | REL-01c |
 | `<math.h>` | exp10 | hidden | hidden |  | REL-01c |
 | `<math.h>` | exp10m1 | missing | missing |  | REL-01c |
 | `<math.h>` | exp2m1 | missing | missing |  | REL-01c |

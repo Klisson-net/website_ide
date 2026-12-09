@@ -1,0 +1,13 @@
+{
+  "title": "sinpi, cospi, tanpi, asinpi, acospi, atanpi and atan2pi: trigonometric functions of angles in half-revolutions",
+  "reference": "ISO/IEC 9899:2024, 7.12.4.8 to 7.12.4.14 and F.10.1.8 to F.10.1.14",
+  "provides": ["acospi", "asinpi", "atanpi", "atan2pi", "cospi", "sinpi", "tanpi"],
+  "identifiers": ["{acospi,asinpi,atanpi,atan2pi,cospi,sinpi,tanpi}{,f,l}"],
+  "testLinkFlags": ["-lc-printscan-long-double"],
+  "crossCheckSkipped": "glibc 2.39 on the CI runner does not have these functions (glibc 2.41 added them); pnpm accuracy compares them with MPFR instead.",
+  "accuracy": {
+    "{sinpi,cospi,tanpi,asinpi,acospi,atanpi,atan2pi}{,f}": 0.501,
+    "{sinpi,cospi,tanpi}l": 0.501,
+    "{asinpi,acospi,atanpi,atan2pi}l": 2
+  }
+}

@@ -146,6 +146,15 @@ Clause numbers follow ISO/IEC 9899:2024 (N3220 numbering). The letters refer to 
 - No C: glibc 2.39 on the CI runner does not have these functions (glibc 2.41 added them).
 - The first accuracy run found a result rounded twice: `sinpi(0x1.b78eea68fa92p-1025)`, 0.753 ulp. Rounding to odd before scaling down keeps only one extra bit for results just below the smallest normal value, where two are needed. The unit now corrects that rounding exactly (`scale` in `src/pair.h`), and B and K test that edge.
 
+### math-exp-log-pow — `exp2m1`, `exp10m1`, `log2p1`, `log10p1`, `logp1` and `exp10` (7.12.6.2, 7.12.6.3, 7.12.6.5, 7.12.6.13, 7.12.6.14, 7.12.6.16, F.10.3)
+
+- Exact types of the 18 functions (A). `exp10` existed before C23 as a C library extension, up to 3.6 ulps off; the unit replaces it (J). C23 and C2y programs call the unit's `exp10`, C17 programs keep the C library's, and a program that only uses the results the C library already had right (10ⁿ for |n| < 16, from its table, and the special values) prints the same with and without the overlay (`same-exp10.c`).
+- B, for each type: every special value of F.10.3.2, F.10.3.3, F.10.3.5, F.10.3.13, F.10.3.14 and F.10.3.16 (signed zeros, infinities, −1 and below for the logarithms, NaN); exact results against integers converted with one rounding, 2ⁿ − 1 for every n from −(p + 3) to 127 (p the precision of the type), 10ⁿ for n from 0 to 55 and 10ⁿ − 1 for n from 1 to 38, some of them halfway between two values of the type (2⁵⁴ − 1, 10¹⁶ − 1 and 10²³ for `double`, 2²⁵ − 1 for `float`, 2¹¹⁴ − 1 and 10⁴⁹ for `long double`), where only an exact computation rounds right; `log2p1(2ⁿ − 1) = n` and `log2p1(2⁻ⁿ − 1) = −n` for n up to p, and `log10p1(10ⁿ − 1) = n` wherever 10ⁿ − 1 is exact; the overflow and underflow thresholds, and where `exp2m1` and `exp10m1` round to −1; monotonicity on 400 arguments per function, also across the steps of the kernels' tables; and `logp1` equal to `log1p` bit for bit on 4 000 random arguments for `float` and `double`. Each function is called through a pointer.
+- K: 51 252 cases (2 762 to 3 274 per function): special values, integers, random arguments over the whole range, tiny and subnormal arguments, arguments next to the thresholds and to −1, arguments for which the kernels' reduced arguments are largest (where the series that follow the tables count most), and every entry of the tables. Every result of the 15 functions the unit computes is correctly rounded (bound 0.501 ulp). `logp1` and `logp1f` are the C library's `log1p` and `log1pf`, within 0.63 ulp (bound 1). A run about 15 times larger with another seed, 764 772 cases, found every result correctly rounded too, and `logp1f` within 0.75 ulp.
+- Every `float` argument: `exp2m1f`, `exp10m1f`, `exp10f`, `log2p1f` and `log10p1f` were checked on all 2³² arguments but the NaNs, 4 278 190 082 each, against glibc's x87 `long double` functions, and against MPFR where those were within 2⁻⁴⁸ of halfway between two floats, zero or NaN: every result is correctly rounded (`exp2m1f` ran before its separate path for integers was removed, see the fault injection below; `exp2m1` and `exp2m1f` were checked again at every integer from −1 100 to 1 100 afterwards). This check runs natively, on x86-64, from the unit's own sources built with `-mlong-double-128`, so that the constants the compiler derives from the tables are the same binary128 values as on WebAssembly (a first build with x87 constants gave a different `log10p1f(0x1.34f8p-12)`), and on every 64th float the native build and the WebAssembly overlay give the same results. It takes about 40 minutes on four cores, so CI does not run it; its program is kept with the task's evidence.
+- No C: glibc 2.39 on the CI runner has `exp10` but not the other five functions (glibc 2.40 added them), and its `exp10` is not correctly rounded (2 145 of 2 million random results differ from MPFR's), so K's MPFR is the second library.
+- Found while developing: `exp10m1l(49)` came out rounded the wrong way, since 10⁴⁹ − 1 lies only 2⁻¹⁶³ (relative) below 10⁴⁹, which is halfway between two `long double` values, closer than the kernel's error can resolve. `exp10m1` now subtracts 2⁻ⁿ from the exact 5ⁿ for integers n up to 55 (27 for `double`), and B checks it. `exp2m1(1024)` returned a NaN (∞ − ∞ in a pair sum) until the kernel checked for overflow first.
+
 ## Fault injection
 
 To check that the checks catch real mistakes, each fault below was planted in a clean tree, the relevant checks were run, and the file was restored (2026-12-07).
@@ -241,6 +250,31 @@ The `math-pi` unit, planted the same way on 2026-12-09 (it has no C):
 | 1/π held in one part instead of two                           | **not caught**, see below        |
 
 The last two change results too rarely to be seen. Rounding twice changes a `float` result only when the `double` value falls exactly on a midpoint between two floats, about once in 2²⁹ arguments. A one-part 1/π is off by 2⁻¹¹³, far below the precision of a `float` or `double` result, and it leaves the `long double` arc functions within their 2-ulp bound. The code keeps both, since the argument that the results are correctly rounded counts on them.
+
+The `math-exp-log-pow` unit's exponentials and logarithms, planted the same way on 2026-12-10 (it has no C). The first run missed one fault that K can see; the arguments for which the kernels' reduced arguments are largest were added to K, and the table shows the second run for it.
+
+| Fault planted                                                          | Caught by                                            |
+| ---------------------------------------------------------------------- | ---------------------------------------------------- |
+| an entry of the 2^(i/64) table with one wrong hex digit, the 20th      | B, K (4.3 × 10⁹ ulps for `exp10l`)                   |
+| an entry of the 2^(j/4096) table with the sign of its low part flipped | K (1 247 ulps)                                       |
+| `exp10` takes its exact path only up to 10²²                           | B                                                    |
+| `exp10m1` subtracts 1 from 5ⁿ instead of 2⁻ⁿ                           | B (70 failures), K                                   |
+| the logarithm series with 1/6 for 1/5 (`double`)                       | K, after the arguments above were added (0.5023 ulp) |
+| the `long double` exponential series stops at z⁶/6! instead of z⁹/9!   | K                                                    |
+| no scaled path for tiny arguments                                      | K (1.24 ulps)                                        |
+| subnormal results rounded from the high part alone                     | K (0.64 ulp)                                         |
+| `exp2m1` rounds to −1 from 2^−(p−3) instead of 2^−(p+3)                | K                                                    |
+| `log2p1(−1)` computed instead of returning −∞                          | B, K                                                 |
+| `exp2m1(−0)` returns +0                                                | B, K                                                 |
+| `exp10` overflows from 10^307.6 instead of 10^308.25                   | B, K                                                 |
+| `logp1l` calls the C library's `log1pl`                                | B, K                                                 |
+| the table index skips the second table when j is 1 instead of 0        | K                                                    |
+| the logarithm adds n/4095 instead of n/4096                            | B (56 failures), K                                   |
+| `log10p1` multiplies by log₁₀(e) instead of log₁₀(2)                   | B, K                                                 |
+| the `double` exponential series stops at z⁵/5! instead of z⁶/6!        | **not caught**, see below                            |
+| the logarithm series drops the x.hi × x.lo part of x²/2                | **not caught**, see below                            |
+
+The last two change results too rarely to be seen: the dropped terms are below 2⁻⁹⁰ of the result for the exponential series and 2⁻⁶⁶ for the logarithm series, so they can change a `double` result only within 2⁻³⁷ or 2⁻¹³ ulp of halfway between two doubles. The code keeps both, since the error bounds in `src/kernel.h` count them. A nineteenth fault, `exp2m1` without its separate exact path for integers, changed no result at all: for an integer argument the kernel's reduced argument is 0 and 2^x − 1 comes out exactly, so the path was redundant and has been removed.
 
 A twelfth fault, `vswprintf` returning the count after a failed write, turned out to change nothing: the formatting engine already returns −1 for a failed write.
 

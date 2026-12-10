@@ -194,7 +194,11 @@ console.error(
 // 11. Replaced functions: redirected in C23 and later only, defined by the
 // archive, and unchanged for the uses C23 did not change.
 for (const unit of units.filter((candidate) => candidate.replaces.length > 0)) {
-  const includes = [...unit.extends.keys()].map((header) => `#include <${header}>\n`).join("");
+  // _GNU_SOURCE: before C23, the C library declares some of the functions a
+  // unit replaces, such as exp10, only for GNU programs.
+  const includes = `#define _GNU_SOURCE\n${[...unit.extends.keys()]
+    .map((header) => `#include <${header}>\n`)
+    .join("")}`;
   const keep = unit.replaces
     .map(
       (name, index) => `static __typeof__(&${name}) volatile keep_${String(index)} = &${name};\n`,

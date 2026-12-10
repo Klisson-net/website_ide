@@ -1,0 +1,4 @@
+exp2m1f(25) = 0x1p+25, exp2m1(54) = 0x1p+54, exp2m1l(114) = 0x1p+114
+exp10m1(16) = 0x1.1c37937e08p+53, exp10(23) = 0x1.52d02c7e14af6p+76, exp10l(49) = 0x1.b5e7e08ca3a8f6987819baecbe22p+162
+log2p1f(3) = 0x1p+1, log10p1(99) = 0x1p+1, logp1l(1) = 0x1.62e42fefa39ef35793c7673007e6p-1
+0 failures

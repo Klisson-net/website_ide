@@ -85,12 +85,12 @@ Toolchain: @yowasp/clang 21.1.4-3 (clang version 21.1.4 (https://github.com/YoWA
 | `<math.h>` | cospi | missing | provided | [math-pi](units/math-pi) | REL-01c |
 | `<math.h>` | sinpi | missing | provided | [math-pi](units/math-pi) | REL-01c |
 | `<math.h>` | tanpi | missing | provided | [math-pi](units/math-pi) | REL-01c |
-| `<math.h>` | exp10 | hidden | hidden |  | REL-01c |
-| `<math.h>` | exp10m1 | missing | missing |  | REL-01c |
-| `<math.h>` | exp2m1 | missing | missing |  | REL-01c |
-| `<math.h>` | log10p1 | missing | missing |  | REL-01c |
-| `<math.h>` | log2p1 | missing | missing |  | REL-01c |
-| `<math.h>` | logp1 | missing | missing |  | REL-01c |
+| `<math.h>` | exp10 | hidden | provided | [math-exp-log-pow](units/math-exp-log-pow) | REL-01c |
+| `<math.h>` | exp10m1 | missing | provided | [math-exp-log-pow](units/math-exp-log-pow) | REL-01c |
+| `<math.h>` | exp2m1 | missing | provided | [math-exp-log-pow](units/math-exp-log-pow) | REL-01c |
+| `<math.h>` | log10p1 | missing | provided | [math-exp-log-pow](units/math-exp-log-pow) | REL-01c |
+| `<math.h>` | log2p1 | missing | provided | [math-exp-log-pow](units/math-exp-log-pow) | REL-01c |
+| `<math.h>` | logp1 | missing | provided | [math-exp-log-pow](units/math-exp-log-pow) | REL-01c |
 | `<math.h>` | compoundn | missing | missing |  | REL-01c |
 | `<math.h>` | pown | missing | missing |  | REL-01c |
 | `<math.h>` | powr | missing | missing |  | REL-01c |

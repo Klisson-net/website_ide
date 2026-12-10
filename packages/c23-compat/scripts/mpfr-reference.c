@@ -32,7 +32,7 @@
 #include <string.h>
 
 #if MPFR_VERSION < MPFR_VERSION_NUM(4, 2, 0)
-#error "MPFR 4.2 or later is needed (mpfr_sinpi, mpfr_exp2m1, mpfr_compound_si...)"
+#error "MPFR 4.2 or later is needed (mpfr_sinpi, mpfr_exp2m1, mpfr_powr...)"
 #endif
 
 /* A binary format, in MPFR's terms: a value is m * 2^e with 0.5 <= |m| < 1,
@@ -88,9 +88,7 @@ UNARY(exp2m1, mpfr_exp2m1)
 UNARY(logp1, mpfr_log1p)
 UNARY(log2p1, mpfr_log2p1)
 UNARY(log10p1, mpfr_log10p1)
-INTEGER(compoundn, mpfr_compound_si)
 INTEGER(rootn, mpfr_rootn_si)
-BINARY(powr, mpfr_powr)
 BINARY(add, mpfr_add)
 BINARY(sub, mpfr_sub)
 BINARY(mul, mpfr_mul)
@@ -110,6 +108,39 @@ static int ref_pown(mpfr_ptr r, mpfr_srcptr x, mpfr_srcptr y, mpfr_srcptr z, lon
                     mpfr_rnd_t rnd) {
   (void)y, (void)z;
   return mpfr_pow_si(r, x, n, rnd); /* mpfr_pown, for a long n */
+}
+/* C23 F.10 paragraph 14: a NaN argument gives a NaN, so powr(1, NaN) is a NaN
+ * (F.10.4.7 makes powr(+1, y) 1 for finite y only). MPFR 4.2.1's mpfr_powr
+ * returns 1 there, as pow does. */
+static int ref_powr(mpfr_ptr r, mpfr_srcptr x, mpfr_srcptr y, mpfr_srcptr z, long n,
+                    mpfr_rnd_t rnd) {
+  (void)z, (void)n;
+  if (mpfr_nan_p(y)) {
+    mpfr_set_nan(r);
+    return 0;
+  }
+  return mpfr_powr(r, x, y, rnd);
+}
+/* compoundn(x, n) = (1 + x)^n, NaN for x < -1 (F.10.4.2), from 1 + x computed
+ * exactly and mpfr_pow_si, rather than mpfr_compound_si: MPFR 4.2.1 rounds
+ * compound_si(1 - 2^-24, -2) to 24 bits and compound_si(1 - 2^-53, -2) to 53
+ * bits the wrong way (0.25 instead of 0.25 + 2^-25 and 0.25 + 2^-54). */
+static int ref_compoundn(mpfr_ptr r, mpfr_srcptr x, mpfr_srcptr y, mpfr_srcptr z, long n,
+                         mpfr_rnd_t rnd) {
+  (void)y, (void)z;
+  if (mpfr_cmp_si(x, -1) < 0) { /* false for a NaN */
+    mpfr_set_nan(r);
+    return 0;
+  }
+  mpfr_t a;
+  /* 1 + x is exact with bits from 2^max(EXP(x), 1) down to x's last bit */
+  mpfr_exp_t top = mpfr_regular_p(x) && mpfr_get_exp(x) > 1 ? mpfr_get_exp(x) : 1;
+  mpfr_exp_t last = mpfr_regular_p(x) ? mpfr_get_exp(x) - mpfr_get_prec(x) : 0;
+  mpfr_init2(a, top - (last < 0 ? last : 0) + 1);
+  if (mpfr_add_ui(a, x, 1, MPFR_RNDN) != 0) abort();
+  int ternary = mpfr_pow_si(r, a, n, rnd);
+  mpfr_clear(a);
+  return ternary;
 }
 static int ref_fma(mpfr_ptr r, mpfr_srcptr x, mpfr_srcptr y, mpfr_srcptr z, long n,
                    mpfr_rnd_t rnd) {

@@ -1,8 +1,10 @@
-/* C23 exponential and logarithmic functions (7.12.6): exp10(x) is 10^x,
- * exp10m1(x) is 10^x - 1 and exp2m1(x) is 2^x - 1; logp1(x) is log(1 + x),
- * the same function as log1p, log2p1(x) is log2(1 + x) and log10p1(x) is
- * log10(1 + x). Unit "math-exp-log-pow" of Klisson's C23 compatibility
- * module.
+/* C23 exponential, logarithmic and power functions (7.12.6, 7.12.7):
+ * exp10(x) is 10^x, exp10m1(x) is 10^x - 1 and exp2m1(x) is 2^x - 1;
+ * logp1(x) is log(1 + x), the same function as log1p, log2p1(x) is log2(1 +
+ * x) and log10p1(x) is log10(1 + x); compoundn(x, n) is (1 + x)^n, pown(x,
+ * n) is x^n for an integer n, powr(x, y) is x^y computed as e^(y log x),
+ * rootn(x, n) is the nth root of x, and rsqrt(x) is 1/sqrt(x). Unit
+ * "math-exp-log-pow" of Klisson's C23 compatibility module.
  *
  * The C library defines exp10, exp10f and exp10l, but declares them only for
  * GNU programs and computes them up to 3.6 ulps off for float and double, and
@@ -29,4 +31,19 @@ long double log2p1l(long double);
 double logp1(double);
 float logp1f(float);
 long double logp1l(long double);
+double compoundn(double, long long int);
+float compoundnf(float, long long int);
+long double compoundnl(long double, long long int);
+double pown(double, long long int);
+float pownf(float, long long int);
+long double pownl(long double, long long int);
+double powr(double, double);
+float powrf(float, float);
+long double powrl(long double, long double);
+double rootn(double, long long int);
+float rootnf(float, long long int);
+long double rootnl(long double, long long int);
+double rsqrt(double);
+float rsqrtf(float);
+long double rsqrtl(long double);
 #endif

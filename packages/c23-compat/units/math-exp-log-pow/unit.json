@@ -1,14 +1,29 @@
 {
-  "title": "exp10m1, exp2m1, logp1, log2p1, log10p1 and exp10: exponentials minus 1 and logarithms of 1 plus x",
-  "reference": "ISO/IEC 9899:2024, 7.12.6.2, 7.12.6.3, 7.12.6.5, 7.12.6.13, 7.12.6.14, 7.12.6.16 and F.10.3",
-  "provides": ["exp10", "exp10m1", "exp2m1", "log10p1", "log2p1", "logp1"],
-  "identifiers": ["{exp10,exp10m1,exp2m1,log10p1,log2p1,logp1}{,f,l}"],
+  "title": "exp10m1, exp2m1, logp1, log2p1, log10p1, exp10, compoundn, pown, powr, rootn and rsqrt: exponentials minus 1, logarithms of 1 plus x, and powers",
+  "reference": "ISO/IEC 9899:2024, 7.12.6.2, 7.12.6.3, 7.12.6.5, 7.12.6.13, 7.12.6.14, 7.12.6.16, 7.12.7.2, 7.12.7.6 to 7.12.7.9, F.10.3 and F.10.4",
+  "provides": [
+    "exp10",
+    "exp10m1",
+    "exp2m1",
+    "log10p1",
+    "log2p1",
+    "logp1",
+    "compoundn",
+    "pown",
+    "powr",
+    "rootn",
+    "rsqrt"
+  ],
+  "identifiers": [
+    "{exp10,exp10m1,exp2m1,log10p1,log2p1,logp1,compoundn,pown,powr,rootn,rsqrt}{,f,l}"
+  ],
   "replaces": ["exp10", "exp10f", "exp10l"],
   "testLinkFlags": ["-lc-printscan-long-double"],
-  "crossCheckSkipped": "glibc 2.39 on the CI runner does not have these functions, except exp10 (glibc 2.40 added the others); pnpm accuracy compares them with MPFR instead.",
+  "crossCheckSkipped": "glibc 2.39 on the CI runner does not have these functions, except exp10 (glibc 2.40 added exp2m1 to logp1, glibc 2.42 compoundn to rsqrt); pnpm accuracy compares them with MPFR instead.",
   "accuracy": {
     "{exp10,exp10m1,exp2m1,log10p1,log2p1}{,f,l}": 0.501,
     "logp1{,f}": 1,
-    "logp1l": 0.501
+    "logp1l": 0.501,
+    "{compoundn,pown,powr,rootn,rsqrt}{,f,l}": 0.501
   }
 }

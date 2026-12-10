@@ -91,11 +91,11 @@ Toolchain: @yowasp/clang 21.1.4-3 (clang version 21.1.4 (https://github.com/YoWA
 | `<math.h>` | log10p1 | missing | provided | [math-exp-log-pow](units/math-exp-log-pow) | REL-01c |
 | `<math.h>` | log2p1 | missing | provided | [math-exp-log-pow](units/math-exp-log-pow) | REL-01c |
 | `<math.h>` | logp1 | missing | provided | [math-exp-log-pow](units/math-exp-log-pow) | REL-01c |
-| `<math.h>` | compoundn | missing | missing |  | REL-01c |
-| `<math.h>` | pown | missing | missing |  | REL-01c |
-| `<math.h>` | powr | missing | missing |  | REL-01c |
-| `<math.h>` | rootn | missing | missing |  | REL-01c |
-| `<math.h>` | rsqrt | missing | missing |  | REL-01c |
+| `<math.h>` | compoundn | missing | provided | [math-exp-log-pow](units/math-exp-log-pow) | REL-01c |
+| `<math.h>` | pown | missing | provided | [math-exp-log-pow](units/math-exp-log-pow) | REL-01c |
+| `<math.h>` | powr | missing | provided | [math-exp-log-pow](units/math-exp-log-pow) | REL-01c |
+| `<math.h>` | rootn | missing | provided | [math-exp-log-pow](units/math-exp-log-pow) | REL-01c |
+| `<math.h>` | rsqrt | missing | provided | [math-exp-log-pow](units/math-exp-log-pow) | REL-01c |
 | `<math.h>` | roundeven | missing | provided | [math-rounding](units/math-rounding) | REL-01c |
 | `<math.h>` | fromfp | missing | provided | [math-rounding](units/math-rounding) | REL-01c |
 | `<math.h>` | ufromfp | missing | provided | [math-rounding](units/math-rounding) | REL-01c |

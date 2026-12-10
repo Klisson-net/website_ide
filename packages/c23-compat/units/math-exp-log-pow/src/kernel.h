@@ -113,18 +113,30 @@ static inline PAIR P(exp2m1)(PAIR t) {
   return P(add)((PAIR){hi, KERNEL_LDEXP(v.lo, e)}, (PAIR){-1, 0});
 }
 
-/* ln(1 + x) for |x| < 2^-13.5, from the Taylor series. */
+/* ln(1 + x) for |x| < 2^-13.5, from the Taylor series. When the file that
+ * includes this defines LOG_THIRD, 1/3 as a pair, x^3/3 is a pair too and
+ * LOG_TAIL starts at -1/4, the coefficient of x^4: see power.h. */
 static inline PAIR P(log1p_series)(PAIR x) {
   PAIR square = P(product)(x.hi, x.hi);
   T tail = LOG_TAIL[KERNEL_COUNT(LOG_TAIL) - 1];
   for (int k = KERNEL_COUNT(LOG_TAIL) - 2; k >= 0; k--) tail = tail * x.hi + LOG_TAIL[k];
+#ifdef LOG_THIRD
+  tail *= square.hi * square.hi;
+  /* x^2, x.lo included, then x^3/3 */
+  PAIR x2 = P(fast_sum)(square.hi, square.lo + 2 * x.hi * x.lo);
+  PAIR third = P(mul)(P(mul)(x2, x), LOG_THIRD);
+  PAIR half_square = P(fast_sum)(-x2.hi / 2, -x2.lo / 2 + tail);
+  return P(add)(x, P(add)(half_square, third));
+#else
   tail *= square.hi * x.hi;
   PAIR half_square = P(fast_sum)(-square.hi / 2, (-square.lo / 2 - x.hi * x.lo) + tail);
   return P(add)(x, half_square);
+#endif
 }
 
-/* log2(a) for a pair a with a.hi > 0 finite. */
-static inline PAIR P(log2)(PAIR a) {
+/* log2(a) = y0 + s for a pair a with a.hi > 0 finite: returns s, a pair with
+ * |s| < 2^-12.9, and stores y0 = k + n/4096, which is exact. */
+static inline PAIR P(log2_parts)(PAIR a, T *y0) {
   int k;
   T m = KERNEL_FREXP(a.hi, &k);
   if (m < (T)0x1.6a09e667f3bcdp-1) m *= 2, k--;
@@ -140,8 +152,13 @@ static inline PAIR P(log2)(PAIR a) {
     PAIR v = P(mul)((PAIR){m, m_lo}, P(exp2_table)(-(long)n, &e));
     x = P(add)((PAIR){KERNEL_LDEXP(v.hi, e), KERNEL_LDEXP(v.lo, e)}, (PAIR){-1, 0});
   }
-  PAIR result = P(mul)(P(log1p_series)(x), P(log2e));
-  /* k + n/4096 is exact */
-  T y = (T)k + n / 4096;
+  *y0 = (T)k + n / 4096;
+  return P(mul)(P(log1p_series)(x), P(log2e));
+}
+
+/* log2(a) for a pair a with a.hi > 0 finite. */
+static inline PAIR P(log2)(PAIR a) {
+  T y;
+  PAIR result = P(log2_parts)(a, &y);
   return y == 0 ? result : P(add)((PAIR){y, 0}, result);
 }

@@ -1,0 +1,6 @@
+{
+  "title": "iseqsig: the equality comparison that treats a NaN as a domain error",
+  "reference": "ISO/IEC 9899:2024, 7.12.17.7 and F.10.14.2",
+  "provides": ["iseqsig"],
+  "identifiers": ["iseqsig"]
+}

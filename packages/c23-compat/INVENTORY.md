@@ -125,6 +125,7 @@ Toolchain: @yowasp/clang 21.1.4-3 (clang version 21.1.4 (https://github.com/YoWA
 | `<math.h>` | ffma, ffmal, dfmal | missing | provided | [math-narrowing](units/math-narrowing) | REL-01c |
 | `<math.h>` | fsqrt, fsqrtl, dsqrtl | missing | provided | [math-narrowing](units/math-narrowing) | REL-01c |
 | `<math.h>` | iscanonical, issignaling, issubnormal, iszero | missing | provided | [math-ieee-bits](units/math-ieee-bits) | REL-01c |
+| `<math.h>` | iseqsig | missing | provided | [math-iseqsig](units/math-iseqsig) | REL-01c |
 | `<math.h>` | FP\_INT\_\* rounding macros | missing | provided | [math-rounding](units/math-rounding) | REL-01c |
 | `<math.h>` | FP\_LLOGB0, FP\_LLOGBNAN | missing | provided | [math-ieee-bits](units/math-ieee-bits) | REL-01c |
 | `<tgmath.h>` | type-generic macros for the C23 \<math.h\> functions | missing | missing |  | REL-01c |

@@ -37,12 +37,13 @@ It is an **overlay**: extra headers and a small static library that sit beside t
 | [`math-narrowing`](units/math-narrowing)         | `fadd`, `fsub`, `fmul`, `fdiv`, `ffma`, `fsqrt` and their `…l` and `d…l` forms in `<math.h>`: one operation rounded once to a narrower type                      | New functions                |
 | [`math-pi`](units/math-pi)                       | `sinpi`, `cospi`, `tanpi`, `asinpi`, `acospi`, `atanpi` and `atan2pi` in `<math.h>`: trigonometric functions that measure angles in half-revolutions             | New functions                |
 | [`math-exp-log-pow`](units/math-exp-log-pow)     | `exp2m1`, `exp10m1`, `log2p1`, `log10p1`, `logp1`, `compoundn`, `pown`, `powr`, `rootn` and `rsqrt` in `<math.h>`, and `exp10` declared and correctly rounded    | New and replaced functions   |
+| [`math-iseqsig`](units/math-iseqsig)             | `iseqsig` in `<math.h>`: the equality comparison for which a NaN argument is a domain error                                                                      | New macro                    |
 
 "Declarations only" means the C library already contains the function but declares it only for POSIX or GNU programs, so a strict `-std=c23` program cannot call it.
 
 Still missing, and planned as separate tasks (proposed in the handbook checklist):
 
-- **REL-01c**, the rest of it: `iseqsig`, the type-generic macros of `<tgmath.h>` for the new functions, and the version macros of `<math.h>` and `<tgmath.h>`.
+- **REL-01c**, the rest of it: the type-generic macros of `<tgmath.h>` for the new functions, and the version macros of `<math.h>` and `<tgmath.h>`.
 
 `totalorder`, `totalordermag`, `getpayload`, `setpayload` and `setpayloadsig` are not planned. C23 declares them only for implementations that define `__STDC_IEC_60559_BFP__` and programs that define `__STDC_WANT_IEC_60559_EXT__` (Annex F). This target defines neither, because WebAssembly has no floating-point exceptions or rounding modes.
 
@@ -214,14 +215,14 @@ When the last unit is gone, or the runtime no longer needs any of it:
 3. for a project whose standard is in `standards` (today `c23` and `c2y`), places `c23-compat/` in the compiler's working directory, adds `compileFlags` to every compile step and adds `linkInputs` after the program's object files on the link step;
 4. for every other standard, adds nothing.
 
-The overlay is 35 files, 255 KB uncompressed (the archive is 212 KB).
+The overlay is 36 files, 257 KB uncompressed (the archive is 212 KB).
 
 ## Known limits
 
 - **`strfroml` formats like `printf("%Lf")`:** in this toolchain both need the program to be linked with `-lc-printscan-long-double`, or the C library stops the program with a message. Linking it by default is a profile decision (CORE-02).
 - **Invalid `strfrom*` formats.** C23 leaves anything other than `%[.precision]` followed by one of `a A e E f F g G` undefined. These functions store an empty string, set `errno` to `EINVAL` and return -1.
 - **Clang 21 crashes on `fmaximum_numl` and `fminimum_numl`.** It treats them as builtins and cannot lower the long double ones for WebAssembly. Unit `math-minmax` declares them with an assembler name, which makes Clang call the function instead. Remove that once the pinned Clang compiles `__builtin_fmaximum_numl`.
-- **No floating-point exceptions.** WebAssembly has none, so the "invalid" and "inexact" exceptions that C23 describes for `fromfp`, `fromfpx` and signaling NaNs cannot be observed. `fromfp` and its relatives raise them where `<fenv.h>` defines them; the `fmaximum` family and `canonicalize` do not, and would need to on a target with exceptions.
+- **No floating-point exceptions.** WebAssembly has none, so the "invalid" and "inexact" exceptions that C23 describes for `fromfp`, `fromfpx` and signaling NaNs cannot be observed. `fromfp` and its relatives raise them where `<fenv.h>` defines them; the `fmaximum` family and `canonicalize` do not, and would need to on a target with exceptions. `iseqsig` with a NaN argument is a domain error, which raises "invalid" too, so here it changes nothing: `errno` stays as it was, since `math_errhandling` has no `MATH_ERRNO` (glibc, whose `math_errhandling` has it, sets `errno` to `EDOM`).
 - **The C library's `long double` exponentials and logarithms only have `double` precision.** On this target `expl`, `expm1l`, `logl`, `log1pl`, `log2l`, `log10l` and `powl` convert to `double` and back, so their results can be about 2⁶⁰ ulps off, and they overflow at the `double` limits; only `exp2l` of these is a real binary128 function. C23 did not change them, so this module leaves them as they are (fixing them would be a task of its own), but its own `long double` functions do not use them: `exp2m1l`, `log2p1l`, `logp1l` and the others are correctly rounded. `logp1l` and `log1pl` are therefore the same function but not the same results; `logp1` and `logp1f` are `log1p` and `log1pf` exactly, within 0.75 ulp.
 - **`long double` exponentials, logarithms and powers are slow.** binary128 arithmetic is done in software in WebAssembly, and the unit's `long double` functions take about 12 to 17 µs a call, and 22 to 24 µs for the powers (3 µs for `rsqrtl`), where the C library's `exp2l` takes 1.5 µs; the `double` and `float` ones take 40 to 100 ns, and 140 to 250 ns for the powers (15 ns for `rsqrt`).
 - **`long double` powers are correctly rounded except, in theory, within about 2⁻²⁷ ulp of halfway.** Their error before the last rounding is measured, not proven, and is far too small to be seen otherwise: no such result is known. The `double` and `float` powers check their error bound on every call and compute again in `long double` when it is not small enough (Ziv's strategy). The measurements are in [CONFORMANCE.md](CONFORMANCE.md).

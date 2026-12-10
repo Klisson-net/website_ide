@@ -1,0 +1,4 @@
+iseqsig: 903240 pairs of values compared with the reference
+iseqsig(0.1f, 0.1) = 0, iseqsig(0.5f, 0.5L) = 1, iseqsig(-0.0, 0.0f) = 1, iseqsig(NAN, NAN) = 0
+math_errhandling = 2, errno after iseqsig(NAN, 1.0): 0
+0 failures

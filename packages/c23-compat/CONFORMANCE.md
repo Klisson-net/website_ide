@@ -164,6 +164,13 @@ The power functions `compoundn`, `pown`, `powr`, `rootn` and `rsqrt` share the u
 - Found while developing: `powrl` returned a NaN for |y| near the top of the range (the product y log₂(x) overflowed inside a pair), and now returns 0 or ∞ beyond 2¹²⁹ as for an infinite y; `powrl(1 − 2⁻¹¹³, −1)` and `compoundnl(1 − 2⁻¹¹³, −2)` were rounded the wrong way until the last addition kept a sticky bit (rounding its low part to odd) and y = ±1, 2, ±½ became exact operations. t is kept as an exact part and a small one because a single pair loses the bits that decide results next to a power of 2 near the top of the range, such as `rootnl(2¹⁶³⁷⁴ (1 + 9 × 2⁻¹¹²), 6)` (the fault table shows the single pair failing it).
 - Found while writing this record: for 2⁻¹³ ≤ |t| < 2⁻¹¹, the reduction's first difference, A − n/4096, could need one more bit than the type has, which the error analysis had not counted. `double` results were then up to 2⁻⁶⁶·⁵ off, far beyond the bound that Ziv's test trusts, and `long double` ones 2⁻¹²⁶·⁵: a search found `powr(0x1.ffccd649303abp-1, 0x1.ece855302219dp-3)` and three more rounded the wrong way. The difference is now exact (a pair), B checks those four results, and K has `powr` results next to 1 for bases next to 2^(j/4096).
 
+### math-iseqsig — `iseqsig` (7.12.17.7, F.10.14.2)
+
+- `iseqsig` is a macro, and its result has type `int` for each of the nine pairs of real floating types (A).
+- B: every pair of 19 values of each type (signed zeros, the smallest and largest subnormals, the smallest normal value, 0.1, 0.5, 1 and its successor, −1, the largest values of both signs, `FLT_MAX` and `FLT_TRUE_MIN`, infinities, quiet NaNs of both signs and a signaling NaN), in all nine pairs of types, and 99 999 random pairs for each pair of types (two random values, a value and the same converted to the other type, and a value converted there and back), 903 240 comparisons in all, against a reference that reads the classes and encodings instead of using `==`. Each argument is evaluated once, also when it is a NaN, and a NaN leaves `errno` alone, since `math_errhandling` here is `MATH_ERREXCEPT` only. The macro sets off none of `-Wfloat-equal`, `-Wdouble-promotion` and `-Wconversion`, which a program may turn on: the program asked for that comparison. G: an integer or a complex argument does not compile; C23 leaves both undefined (7.12.17, footnote 287).
+- C: identical to glibc on 1 044 lines in C23 and C2y (the special values and 6 144 random pairs for each pair of types, with `long double` values that x87 and binary128 both hold exactly). `errno` is not compared: glibc's `math_errhandling` has `MATH_ERRNO`, so it sets `errno` to `EDOM` for a NaN. glibc also accepts an integer argument, converting it as `<tgmath.h>` would, where this unit rejects it, as the classification macros of `math-ieee-bits` do.
+- Found while developing: the first version compared with `==` in the macro itself, so `-Wfloat-equal` flagged every `iseqsig` with two different arguments, pointing into the overlay's header. The comparison now sits in an inline function for each type, chosen with `_Generic`, and B builds a call in every pair of types with those warnings as errors.
+
 ## Fault injection
 
 To check that the checks catch real mistakes, each fault below was planted in a clean tree, the relevant checks were run, and the file was restored (2026-12-07).
@@ -315,6 +322,22 @@ The `math-exp-log-pow` unit's power functions, planted the same way on 2026-12-1
 | A added to B before the reduction                                                 | **not caught**, see below                                             |
 
 The first of the last four cannot be observed: the `double` results it gets wrong are the exact and halfway ones, which fail Ziv's test and fall back to the `long double` computation, whose exact path is complete; the `double` exact path only saves that time. The second makes the logarithm about 2⁻¹⁴² accurate instead of 2⁻¹⁵³, which can change a `long double` result only within about 2⁻¹⁵ ulp of halfway. The last two change t by about 2⁻²ᵖ |t| at most (2⁻²¹² for `long double` near |t| = 16 384), which moved no tested result across a rounding boundary, although results next to a power of 2 lie as close as 2⁻²²¹ to halfway (1 320 such `rootnl` cases were tried for the third). The code keeps the exact forms, since the argument that the results are correctly rounded rests on them.
+
+The `math-iseqsig` unit, planted the same way on 2026-12-10 (G is its `fail-*.c` programs). The `errno` fault first broke the build of the whole archive, whose sources include `<math.h>` without `<errno.h>`; it was planted again with its own declaration of `errno`, and the table shows that run.
+
+| Fault planted                                                   | Caught by                                   |
+| --------------------------------------------------------------- | ------------------------------------------- |
+| each argument evaluated twice (the type check outside `sizeof`) | B                                           |
+| `double` arguments compared as `float`                          | B (42 510 failures), C (216 of 1 044 lines) |
+| `!=` instead of `==` for `double`                               | B (301 082 failures), C                     |
+| −0 and +0 unequal                                               | B (6 failures), C (6 lines)                 |
+| a NaN equal to a NaN                                            | B (349 failures), C (21 lines)              |
+| the type chosen from the first argument only                    | B (29 failures), C (18 lines)               |
+| `long double` arguments compared as `double`                    | B (75 483 failures), C (274 lines)          |
+| a NaN sets `errno` to `EDOM`                                    | B (1 failure)                               |
+| a result of type `bool`                                         | A (`static_assert`)                         |
+| no type check, so integer and complex arguments are accepted    | G (both `fail-*.c` compile)                 |
+| `==` in the macro itself, as in the first version               | B (build error: `-Wfloat-equal`)            |
 
 ## What the checks cannot prove
 

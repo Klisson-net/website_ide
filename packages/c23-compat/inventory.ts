@@ -613,6 +613,14 @@ export const INVENTORY: readonly InventoryItem[] = [
     plan: "REL-01c",
   },
   {
+    id: "iseqsig",
+    header: "math.h",
+    clause: "7.12",
+    probe: { kind: "macros", names: ["iseqsig"] },
+    upstream: "missing",
+    plan: "REL-01c",
+  },
+  {
     id: "FP_INT_* rounding macros",
     header: "math.h",
     clause: "7.12",

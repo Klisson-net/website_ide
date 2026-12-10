@@ -201,6 +201,8 @@ The REL-01b units, planted the same way on 2026-12-09 (B and C are each unit's `
 | `SCNb16` is `"b"`                                                          | B, C (`-Wformat` error)                             |
 | `PRIB64` lacks the 64-bit modifier                                         | B, C (`-Wformat` error)                             |
 
+A twelfth fault, `vswprintf` returning the count after a failed write, turned out to change nothing: the formatting engine already returns −1 for a failed write.
+
 The REL-01c part 1 units, planted the same way on 2026-12-09:
 
 | Fault planted                                                 | Caught by                        |
@@ -313,8 +315,6 @@ The `math-exp-log-pow` unit's power functions, planted the same way on 2026-12-1
 | A added to B before the reduction                                                 | **not caught**, see below                                             |
 
 The first of the last four cannot be observed: the `double` results it gets wrong are the exact and halfway ones, which fail Ziv's test and fall back to the `long double` computation, whose exact path is complete; the `double` exact path only saves that time. The second makes the logarithm about 2⁻¹⁴² accurate instead of 2⁻¹⁵³, which can change a `long double` result only within about 2⁻¹⁵ ulp of halfway. The last two change t by about 2⁻²ᵖ |t| at most (2⁻²¹² for `long double` near |t| = 16 384), which moved no tested result across a rounding boundary, although results next to a power of 2 lie as close as 2⁻²²¹ to halfway (1 320 such `rootnl` cases were tried for the third). The code keeps the exact forms, since the argument that the results are correctly rounded rests on them.
-
-A twelfth fault, `vswprintf` returning the count after a failed write, turned out to change nothing: the formatting engine already returns −1 for a failed write.
 
 ## What the checks cannot prove
 

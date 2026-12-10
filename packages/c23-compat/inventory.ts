@@ -649,7 +649,21 @@ export const INVENTORY: readonly InventoryItem[] = [
     id: "type-generic macros for the C23 <math.h> functions",
     header: "tgmath.h",
     clause: "7.27",
-    probe: { kind: "macros", names: ["roundeven", "fromfp", "fmaximum", "nextup", "llogb"] },
+    // All 46 of 7.27 paragraphs 9 and 11 that are new in C23.
+    probe: {
+      kind: "macros",
+      names: [
+        ...["acospi", "asinpi", "atanpi", "atan2pi", "cospi", "sinpi", "tanpi"],
+        ...["exp10", "exp10m1", "exp2m1", "log10p1", "log2p1", "logp1"],
+        ...["compoundn", "pown", "powr", "rootn", "rsqrt"],
+        ...["roundeven", "fromfp", "ufromfp", "fromfpx", "ufromfpx"],
+        ...["fmaximum", "fminimum", "fmaximum_mag", "fminimum_mag"],
+        ...["fmaximum_num", "fminimum_num", "fmaximum_mag_num", "fminimum_mag_num"],
+        ...["nextup", "nextdown", "llogb"],
+        ...["fadd", "fsub", "fmul", "fdiv", "ffma", "fsqrt"],
+        ...["dadd", "dsub", "dmul", "ddiv", "dfma", "dsqrt"],
+      ],
+    },
     upstream: "missing",
     plan: "REL-01c",
   },

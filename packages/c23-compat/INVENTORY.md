@@ -128,7 +128,7 @@ Toolchain: @yowasp/clang 21.1.4-3 (clang version 21.1.4 (https://github.com/YoWA
 | `<math.h>` | iseqsig | missing | provided | [math-iseqsig](units/math-iseqsig) | REL-01c |
 | `<math.h>` | FP\_INT\_\* rounding macros | missing | provided | [math-rounding](units/math-rounding) | REL-01c |
 | `<math.h>` | FP\_LLOGB0, FP\_LLOGBNAN | missing | provided | [math-ieee-bits](units/math-ieee-bits) | REL-01c |
-| `<tgmath.h>` | type-generic macros for the C23 \<math.h\> functions | missing | missing |  | REL-01c |
+| `<tgmath.h>` | type-generic macros for the C23 \<math.h\> functions | missing | provided | [tgmath-c23](units/tgmath-c23) | REL-01c |
 | `<math.h>` | \_\_STDC\_VERSION\_MATH\_H\_\_ | missing | missing |  | REL-01c |
 | `<tgmath.h>` | \_\_STDC\_VERSION\_TGMATH\_H\_\_ | missing | missing |  | REL-01c |
 | `<fenv.h>` | fesetexcept, fetestexceptflag | missing | missing |  | REL-01d |

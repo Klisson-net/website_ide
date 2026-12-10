@@ -186,8 +186,12 @@ export function identifiersIn(source: string): Set<string> {
 
 /**
  * Checks that the overlay's header text uses only keywords, reserved names,
- * the unit's own identifiers and names the C library's header already
- * declares (such as size_t or struct tm).
+ * the unit's own identifiers, names the C library's header already declares
+ * (such as size_t or struct tm), and the identifiers other units add to the
+ * headers that the C library's header includes (such as the <math.h>
+ * functions that the <tgmath.h> macros call). A program may not define a
+ * macro with one of those names either, since the header that declares it
+ * is then included (C23 7.1.3).
  */
 export async function checkHeaderText(units: readonly Unit[], standard: string): Promise<string[]> {
   const problems: string[] = [];
@@ -208,9 +212,15 @@ export async function checkHeaderText(units: readonly Unit[], standard: string):
     for (const [path, header, text] of texts) {
       let base = known.get(header);
       if (base === undefined) {
-        base = unit.headers.has(header)
-          ? new Set<string>()
-          : (await namesAfterInclude(header, standard, null)).names;
+        if (unit.headers.has(header)) {
+          base = new Set<string>();
+        } else {
+          const library = await namesAfterInclude(header, standard, null);
+          const reached = [...headersByUnit(units)]
+            .filter(([other]) => other !== header && library.includes.has(other))
+            .flatMap(([, list]) => list.flatMap((other) => other.identifiers));
+          base = new Set([...library.names, ...reached]);
+        }
         known.set(header, base);
       }
       const own = new Set(unit.identifiers);

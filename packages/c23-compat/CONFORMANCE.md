@@ -171,6 +171,13 @@ The power functions `compoundn`, `pown`, `powr`, `rootn` and `rsqrt` share the u
 - C: identical to glibc on 1 044 lines in C23 and C2y (the special values and 6 144 random pairs for each pair of types, with `long double` values that x87 and binary128 both hold exactly). `errno` is not compared: glibc's `math_errhandling` has `MATH_ERRNO`, so it sets `errno` to `EDOM` for a NaN. glibc also accepts an integer argument, converting it as `<tgmath.h>` would, where this unit rejects it, as the classification macros of `math-ieee-bits` do.
 - Found while developing: the first version compared with `==` in the macro itself, so `-Wfloat-equal` flagged every `iseqsig` with two different arguments, pointing into the overlay's header. The comparison now sits in an inline function for each type, chosen with `_Generic`, and B builds a call in every pair of types with those warnings as errors.
 
+### tgmath-c23 — the type-generic macros of `<tgmath.h>` for the new `<math.h>` functions (7.27)
+
+- A: for each of the 46 macros, the type of its result for `float`, `double`, `long double` and integer arguments (`int`, `bool`, `char`, `unsigned long long` and `_BitInt(40)`, which all count as `double`), and, with two generic parameters, for every pair of `float`, `double`, `long double`, `int` and `short`: the usual arithmetic conversions decide, so `fmaximum(1, 2.0f)` is a `double`. The 12 macros of the functions that round to a narrower type return `float` or `double` whatever their arguments. `(sinpi)(x)`, in parentheses, is the `double` function.
+- B: 160 calls give the value of the function they select, called directly, in each argument type, with arguments that tell the functions of a family apart (a NaN for the `_num` forms). Selections that the result type cannot show: `fadd(1.0L, 2⁻²⁴ + 2⁻⁸⁰)` is 1 + 2⁻²³, rounded once by `faddl`, where `double` arguments give 1, and likewise for the other `f` macros; the `d` macros always call the `l` function, so `dadd(1.0L, 2⁻⁵³ + 2⁻¹¹⁰)` is 1 + 2⁻⁵²; `llogb(0x1p16000L)` is 16 000. Each argument is evaluated once, and calls in mixed types build with `-Wconversion`, `-Wdouble-promotion` and `-Wfloat-conversion` as errors. G: a complex argument does not compile, with one or two generic parameters and for a narrowing macro (C23 leaves it undefined, 7.27 paragraphs 9 and 11). H: `fromfpx` and `ufromfpx` call the `x` functions, which differ from `fromfp` and `ufromfp` only in the "inexact" exception that WebAssembly does not have.
+- No C: natively, Clang compiles with its own `<tgmath.h>`, which has none of these macros (glibc's has some, for GCC only). A one-off comparison with GCC 13 and glibc 2.39's `<tgmath.h>`, which uses `__builtin_tgmath`, on the 29 macros glibc 2.39 has, printed the same 53 lines (types and values of the results; `fromfp` and its relatives by value only, since glibc 2.39 still returns `intmax_t`). Its program is kept with the task's evidence.
+- Found while developing: the first version passed integer arguments to the functions unconverted, so `-Wconversion` warned about `sinpi(n)` for a `long long` n, where Clang's own C17 macros, such as `sin(n)`, stay silent. The macros now convert each argument explicitly to the type it counts as, as Clang's do.
+
 ## Fault injection
 
 To check that the checks catch real mistakes, each fault below was planted in a clean tree, the relevant checks were run, and the file was restored (2026-12-07).
@@ -338,6 +345,26 @@ The `math-iseqsig` unit, planted the same way on 2026-12-10 (G is its `fail-*.c`
 | a result of type `bool`                                         | A (`static_assert`)                         |
 | no type check, so integer and complex arguments are accepted    | G (both `fail-*.c` compile)                 |
 | `==` in the macro itself, as in the first version               | B (build error: `-Wfloat-equal`)            |
+
+The `tgmath-c23` unit, planted the same way on 2026-12-10 (H is its `asm-fromfpx.c`). The first run, of 14 faults, missed one: `fromfpx` calling `fromfp`, which no result can show on this target. `asm-fromfpx.c` was added, and a fifteenth fault planted for `ufromfpx`.
+
+| Fault planted                                             | Caught by                                          |
+| --------------------------------------------------------- | -------------------------------------------------- |
+| integer arguments count as `float`                        | A (`static_assert`)                                |
+| the type of two generic arguments from the first one only | A                                                  |
+| `long double` arguments select the `double` function      | A                                                  |
+| two generic arguments passed in the wrong order           | B (8 failures)                                     |
+| the `f` narrowing macros never call the `l` function      | B (6 failures)                                     |
+| `dadd` converts its arguments to `double` first           | B (1 failure)                                      |
+| arguments passed without the explicit conversion          | B (build error: `-Wimplicit-int-float-conversion`) |
+| `fromfp` passes the width and the direction swapped       | B (5 failures)                                     |
+| `fmaximum_mag` calls `fmaximum_mag_num`                   | B (3 failures)                                     |
+| `sinpi` calls `cospi`                                     | B (5 failures)                                     |
+| one generic argument evaluated twice                      | B (1 failure)                                      |
+| complex arguments accepted                                | G (all three `fail-*.c` compile)                   |
+| the `d` narrowing selection with a `default` association  | G (`fail-complex-narrowing.c` compiles)            |
+| `fromfpx` calls `fromfp`                                  | H, after `asm-fromfpx.c` was added                 |
+| `ufromfpx` calls `ufromfp`                                | H                                                  |
 
 ## What the checks cannot prove
 

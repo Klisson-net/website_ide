@@ -38,12 +38,13 @@ It is an **overlay**: extra headers and a small static library that sit beside t
 | [`math-pi`](units/math-pi)                       | `sinpi`, `cospi`, `tanpi`, `asinpi`, `acospi`, `atanpi` and `atan2pi` in `<math.h>`: trigonometric functions that measure angles in half-revolutions             | New functions                |
 | [`math-exp-log-pow`](units/math-exp-log-pow)     | `exp2m1`, `exp10m1`, `log2p1`, `log10p1`, `logp1`, `compoundn`, `pown`, `powr`, `rootn` and `rsqrt` in `<math.h>`, and `exp10` declared and correctly rounded    | New and replaced functions   |
 | [`math-iseqsig`](units/math-iseqsig)             | `iseqsig` in `<math.h>`: the equality comparison for which a NaN argument is a domain error                                                                      | New macro                    |
+| [`tgmath-c23`](units/tgmath-c23)                 | the type-generic macros of `<tgmath.h>` for the functions C23 adds to `<math.h>`, 46 from `acospi` to `dsqrt`                                                    | Macros only                  |
 
 "Declarations only" means the C library already contains the function but declares it only for POSIX or GNU programs, so a strict `-std=c23` program cannot call it.
 
 Still missing, and planned as separate tasks (proposed in the handbook checklist):
 
-- **REL-01c**, the rest of it: the type-generic macros of `<tgmath.h>` for the new functions, and the version macros of `<math.h>` and `<tgmath.h>`.
+- **REL-01c**, the rest of it: the version macros of `<math.h>` and `<tgmath.h>`.
 
 `totalorder`, `totalordermag`, `getpayload`, `setpayload` and `setpayloadsig` are not planned. C23 declares them only for implementations that define `__STDC_IEC_60559_BFP__` and programs that define `__STDC_WANT_IEC_60559_EXT__` (Annex F). This target defines neither, because WebAssembly has no floating-point exceptions or rounding modes.
 
@@ -215,7 +216,7 @@ When the last unit is gone, or the runtime no longer needs any of it:
 3. for a project whose standard is in `standards` (today `c23` and `c2y`), places `c23-compat/` in the compiler's working directory, adds `compileFlags` to every compile step and adds `linkInputs` after the program's object files on the link step;
 4. for every other standard, adds nothing.
 
-The overlay is 36 files, 257 KB uncompressed (the archive is 212 KB).
+The overlay is 38 files, 265 KB uncompressed (the archive is 212 KB).
 
 ## Known limits
 

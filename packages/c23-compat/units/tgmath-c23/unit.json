@@ -1,0 +1,17 @@
+{
+  "title": "type-generic macros in <tgmath.h> for the functions C23 adds to <math.h>",
+  "reference": "ISO/IEC 9899:2024, 7.27",
+  "provides": ["type-generic macros for the C23 <math.h> functions"],
+  "identifiers": [
+    "{acospi,asinpi,atanpi,atan2pi,cospi,sinpi,tanpi}",
+    "{exp10,exp10m1,exp2m1,log10p1,log2p1,logp1}",
+    "{compoundn,pown,powr,rootn,rsqrt}",
+    "roundeven",
+    "{,u}fromfp{,x}",
+    "f{maximum,minimum}{,_mag,_num,_mag_num}",
+    "{nextup,nextdown,llogb}",
+    "{f,d}{add,sub,mul,div,fma,sqrt}"
+  ],
+  "testLinkFlags": ["-lc-printscan-long-double"],
+  "crossCheckSkipped": "Natively, Clang compiles with its own <tgmath.h>, which has none of these macros (glibc's has some, but only for GCC). A one-off comparison with GCC 13 and glibc 2.39, for the macros glibc has, is kept with the task's evidence."
+}

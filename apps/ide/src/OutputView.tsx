@@ -10,7 +10,11 @@ import { outputBlocks, type OutputBlock, type OutputSegment } from "./run-view";
  * the page stays responsive with a megabyte of output. While the box is
  * scrolled to its end, new output keeps it there, as a terminal does.
  */
-export function OutputView({ segments }: { readonly segments: readonly OutputSegment[] }) {
+export const OutputView = memo(function OutputView({
+  segments,
+}: {
+  readonly segments: readonly OutputSegment[];
+}) {
   const box = useRef<HTMLPreElement>(null);
   /** Whether the person left the box scrolled to its end. */
   const atEnd = useRef(true);
@@ -39,7 +43,7 @@ export function OutputView({ segments }: { readonly segments: readonly OutputSeg
       ))}
     </pre>
   );
-}
+});
 
 const sameBlock = (a: OutputBlock, b: OutputBlock): boolean =>
   a.segments.length === b.segments.length &&

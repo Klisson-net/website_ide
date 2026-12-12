@@ -100,12 +100,12 @@ pre {
 /*
  * A block of whole lines of output. The browser skips laying out blocks out
  * of sight and remembers each block's size once drawn; until then it assumes
- * 64 lines, a block's most.
+ * 256 lines, the line limit in outputBlocks.
  */
 .output .block {
   display: block;
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 96em;
+  contain-intrinsic-block-size: auto 256lh;
 }
 
 /* The program's standard error: another colour and italics, not colour alone. */

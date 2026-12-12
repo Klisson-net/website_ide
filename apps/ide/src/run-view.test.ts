@@ -257,6 +257,14 @@ describe("outputBlocks", () => {
       return all;
     }, []);
 
+  it("keeps the flood fixture below 512 blocks without losing a character", () => {
+    const text = "000000000\n".repeat(104857) + "000104";
+    const blocks = outputBlocks([{ stream: "stdout", text }]);
+    expect(blocks.length).toBeLessThan(512);
+    expect(blocks.map(textOf).join("")).toBe(text);
+    expect(blocks.every((block) => textOf(block).length <= 4096)).toBe(true);
+  });
+
   it("keeps a short output in one block", () => {
     const segments: OutputSegment[] = [
       { stream: "stdout", text: "Name? " },
@@ -367,6 +375,21 @@ describe("outputBlocks", () => {
 });
 
 describe("OutputText", () => {
+  it("reuses the panel snapshot until decoded text changes", () => {
+    const text = new OutputText().append([{ stream: "stdout", bytes: bytes("a") }]);
+    const original = text.segments();
+    expect(text.append([]).segments()).toBe(original);
+    const split = bytes("é");
+    expect(text.append([{ stream: "stdout", bytes: split.subarray(0, 1) }]).segments()).toBe(
+      original,
+    );
+    text.append([{ stream: "stdout", bytes: split.subarray(1) }]);
+    const next = text.segments();
+    expect(next).not.toBe(original);
+    expect(next).toEqual([{ stream: "stdout", text: "aé" }]);
+    expect(text.end().segments()).toBe(next);
+  });
+
   it("gives the same segments a piece at a time as outputSegments gives at once", () => {
     const e = bytes("é");
     const chunks: OutputChunk[] = [

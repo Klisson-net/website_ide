@@ -151,6 +151,7 @@ export interface OutputSegment {
 export class OutputText {
   readonly #decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
   readonly #segments: { stream: OutputStream; text: string }[] = [];
+  #snapshot: readonly OutputSegment[] | undefined;
 
   append(chunks: readonly OutputChunk[]): this {
     for (const chunk of chunks) {
@@ -166,13 +167,18 @@ export class OutputText {
     return this;
   }
 
-  /** The segments so far, as a new array that later appends do not change. */
-  segments(): OutputSegment[] {
-    return this.#segments.map((segment) => ({ ...segment }));
+  /**
+   * Once a stream reaches its limit, its counts keep changing. Keep the same
+   * snapshot until decoded text changes, so React can skip the output panel.
+   */
+  segments(): readonly OutputSegment[] {
+    this.#snapshot ??= this.#segments.map((segment) => ({ ...segment }));
+    return this.#snapshot;
   }
 
   #add(stream: OutputStream, text: string): void {
     if (text.length === 0) return;
+    this.#snapshot = undefined;
     const last = this.#segments.at(-1);
     if (last?.stream === stream) last.text += text;
     else this.#segments.push({ stream, text });
@@ -180,7 +186,10 @@ export class OutputText {
 }
 
 /** All of `output` as segments; see OutputText. `ended` false leaves an incomplete last character out. */
-export function outputSegments(output: readonly OutputChunk[], ended = true): OutputSegment[] {
+export function outputSegments(
+  output: readonly OutputChunk[],
+  ended = true,
+): readonly OutputSegment[] {
   const text = new OutputText().append(output);
   if (ended) text.end();
   return text.segments();
@@ -205,7 +214,8 @@ export interface OutputBlock {
 export function outputBlocks(
   segments: readonly OutputSegment[],
   maxChars = 4096,
-  maxLines = 64,
+  // Keep the 1 MiB short-line fixture below 512 blocks. See app.css.
+  maxLines = 256,
 ): OutputBlock[] {
   const blocks: OutputBlock[] = [];
   let current: OutputSegment[] = [];

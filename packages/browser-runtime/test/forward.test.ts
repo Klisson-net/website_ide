@@ -1,6 +1,11 @@
 // The runner worker's output forwarding policy, with a clock the test moves.
 import { describe, expect, it } from "vitest";
-import { OutputForwarder, type ForwardPolicy, type OutputBatch } from "../src/forward.ts";
+import {
+  chunksForPage,
+  OutputForwarder,
+  type ForwardPolicy,
+  type OutputBatch,
+} from "../src/forward.ts";
 import type { OutputChunk, StreamCounts } from "../src/streams.ts";
 import { bytes } from "./helpers.ts";
 
@@ -113,5 +118,39 @@ describe("OutputForwarder", () => {
 
     expect(posts.flatMap((post) => post.texts)).toEqual(written);
     expect(posts.at(-1)?.written).toBe(50);
+  });
+});
+
+describe("chunksForPage", () => {
+  it("leaves counts-only and immediate messages alone", () => {
+    const empty: OutputChunk[] = [];
+    const immediate = [chunk("first line\n")];
+    expect(chunksForPage(empty)).toBe(empty);
+    expect(chunksForPage(immediate)).toBe(immediate);
+  });
+
+  it("compacts thousands of short lines into one buffer before posting", () => {
+    const writes = Array.from({ length: 6553 }, () => chunk("000000001\n"));
+    const sent = chunksForPage(writes);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.stream).toBe("stdout");
+    expect(new TextDecoder().decode(sent[0]?.bytes)).toBe("000000001\n".repeat(6553));
+  });
+
+  it("preserves raw bytes, subarray bounds and every stream change", () => {
+    const data = new Uint8Array([0, 0xf0, 0x9f, 0x9a, 0x80, 0]);
+    const writes: OutputChunk[] = [
+      { stream: "stdout", bytes: data.subarray(1, 3) },
+      { stream: "stdout", bytes: data.subarray(3, 5) },
+      { stream: "stderr", bytes: new Uint8Array([0xff]) },
+      { stream: "stderr", bytes: new Uint8Array([0, 0x80]) },
+      chunk("last"),
+    ];
+    expect(chunksForPage(writes)).toEqual([
+      chunk("🚀"),
+      { stream: "stderr", bytes: new Uint8Array([0xff, 0, 0x80]) },
+      chunk("last"),
+    ]);
+    expect(writes[0]?.bytes).toEqual(new Uint8Array([0xf0, 0x9f]));
   });
 });

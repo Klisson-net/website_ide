@@ -2,7 +2,9 @@
 
 Klisson (pronounced /kli.sɔ̃/, "K-Li-SSON") is a planned, free C and C++ workspace that runs on your own computer. This repository holds the browser IDE and the portable TypeScript packages it shares with the desktop app and the Academy.
 
-**Current stage: first runnable preview.** The IDE page compiles one C17 file with Clang and runs it, both inside the browser, with a [verified compiler download](packages/toolchain/README.md) (WEB-05). A real editor, saving, input, Stop and C++ are not available yet. The [project handbook](https://github.com/Klisson-net/project-info) records the product decisions, and its [implementation checklist](https://github.com/Klisson-net/project-info/blob/main/TODO.md) defines the tasks.
+**Current preview.** The IDE compiles one C17 file with Clang and runs it in the browser after a [verified compiler download](packages/toolchain/README.md). Enter standard input before pressing **Run**. A program can read it with `scanf` until it reaches the end of the supplied text. The IDE streams standard output and standard error as the program writes them. **Stop** interrupts the run and keeps the output already received. See [how the runtime handles streams and limits](packages/browser-runtime/README.md).
+
+The preview uses a plain text area. Saving, a terminal that accepts input during execution and C++ support are still planned. The [project handbook](https://github.com/Klisson-net/project-info) records the product decisions, and its [implementation checklist](https://github.com/Klisson-net/project-info/blob/main/TODO.md) defines the tasks.
 
 ## Requirements
 

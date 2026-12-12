@@ -59,6 +59,7 @@ export interface RunOptions {
   /**
    * Called with the program's output while it runs, in the order written:
    * the kept chunks since the last call (possibly none) and the counts so far.
+   * Adjacent writes to the same stream may share a chunk.
    */
   readonly onOutput?: (batch: OutputBatch) => void;
   /**

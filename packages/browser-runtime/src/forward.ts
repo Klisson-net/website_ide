@@ -107,3 +107,40 @@ export class OutputForwarder {
     this.#lastPost = now;
   }
 }
+
+/**
+ * Before postMessage, make one buffer per uninterrupted run of a stream.
+ * Otherwise a batch of short lines can clone thousands of typed arrays and
+ * the page decodes each one separately. Work only on this ready batch, so
+ * even a program that stops writing keeps the same delivery schedule.
+ */
+export function chunksForPage(chunks: readonly OutputChunk[]): readonly OutputChunk[] {
+  if (chunks.length < 2) return chunks;
+  const grouped: OutputChunk[] = [];
+  const run: OutputChunk[] = [];
+  let size = 0;
+  const flush = (): void => {
+    const first = run[0];
+    if (first === undefined) return;
+    if (run.length === 1) {
+      grouped.push(first);
+    } else {
+      const bytes = new Uint8Array(size);
+      let offset = 0;
+      for (const part of run) {
+        bytes.set(part.bytes, offset);
+        offset += part.bytes.length;
+      }
+      grouped.push({ stream: first.stream, bytes });
+    }
+    run.length = 0;
+    size = 0;
+  };
+  for (const chunk of chunks) {
+    if (run.length > 0 && run[0]?.stream !== chunk.stream) flush();
+    run.push(chunk);
+    size += chunk.bytes.length;
+  }
+  flush();
+  return grouped;
+}

@@ -5,7 +5,7 @@
  * shares a worker with the compiler, and its memory is released as soon as
  * it ends.
  */
-import { OutputForwarder } from "./forward.ts";
+import { chunksForPage, OutputForwarder } from "./forward.ts";
 import type { ProgramEnded, RunnerMessage, RunRequest } from "./protocol.ts";
 import { runProgram } from "./run.ts";
 
@@ -18,7 +18,7 @@ const scope = globalThis as unknown as RunnerScope;
 scope.onmessage = (event) => {
   const { runId, wasm, stdin, limits } = event.data;
   const forwarder = new OutputForwarder(({ chunks, counts }) => {
-    scope.postMessage({ kind: "output", runId, chunks, counts });
+    scope.postMessage({ kind: "output", runId, chunks: chunksForPage(chunks), counts });
   });
   void runProgram(wasm, { stdin, limits, onOutput: forwarder.write }).then((result) => {
     forwarder.flush();

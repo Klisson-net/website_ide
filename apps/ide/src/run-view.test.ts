@@ -310,6 +310,12 @@ describe("outputBlocks", () => {
     ]);
   });
 
+  it("moves a whole surrogate pair to the next block when a stream changes", () => {
+    const out = { stream: "stdout", text: "x".repeat(4095) } as const;
+    const err = { stream: "stderr", text: "😀" } as const;
+    expect(outputBlocks([out, err])).toEqual([{ segments: [out] }, { segments: [err] }]);
+  });
+
   it("keeps stream changes inside a block and across blocks", () => {
     const segments: OutputSegment[] = [
       { stream: "stdout", text: "1\n2\n" },

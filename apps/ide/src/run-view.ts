@@ -255,8 +255,10 @@ export function outputBlocks(
         // One line longer than a block: cut it, keeping a surrogate pair whole.
         let cut = window;
         const before = text.charCodeAt(cut - 1);
-        if (cut < text.length && cut - 1 > start && before >= 0xd800 && before <= 0xdbff) cut -= 1;
-        add(stream, text.slice(start, cut), 0);
+        if (cut < text.length && maxChars > 1 && before >= 0xd800 && before <= 0xdbff) cut -= 1;
+        // A previous stream may have left just one slot. Close its block
+        // without an empty segment, then retry the pair in a fresh block.
+        if (cut > start) add(stream, text.slice(start, cut), 0);
         start = cut;
         close();
       }

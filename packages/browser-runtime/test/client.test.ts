@@ -644,15 +644,15 @@ describe("BrowserRuntime: limits (WEB-08)", () => {
     expect(runtime.busy).toBe(false);
   });
 
-  it("gives a program 10 seconds by default", async () => {
+  it("gives a program 30 seconds by default", async () => {
     const { runtime } = setup(builds, neverEnds);
 
     const run = start(runtime);
-    await vi.advanceTimersByTimeAsync(9_999);
+    await vi.advanceTimersByTimeAsync(29_999);
     expect(run.outcome).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(run.outcome).toMatchObject({ kind: "limit-exceeded", limit: "run-time", ms: 10_000 });
+    expect(run.outcome).toMatchObject({ kind: "limit-exceeded", limit: "run-time", ms: 30_000 });
   });
 
   it("stops clang when the build takes longer than its time limit; the next run starts a new compiler", async () => {

@@ -407,11 +407,11 @@ describe("runProgram: the memory limit (WEB-08)", () => {
     expect(larger).toBeLessThan(64);
   });
 
-  it("allows 256 MiB by default", async () => {
+  it("allows 512 MiB by default", async () => {
     const blocks = await blocksUnder(DEFAULT_RUN_LIMITS.memory);
 
-    expect(blocks).toBeGreaterThanOrEqual(250);
-    expect(blocks).toBeLessThan(256);
+    expect(blocks).toBeGreaterThanOrEqual(506);
+    expect(blocks).toBeLessThan(512);
   });
 
   it("refuses to start a program whose stack and static data need more than the limit", async () => {
@@ -497,13 +497,18 @@ describe("runProgram: the output limit (WEB-08)", () => {
     expect(seen.at(-1)).toEqual(result.counts);
   });
 
-  it("stops a program writing for ever by default, after 10 MB, keeping the first 1 MiB", async () => {
-    const result = await runProgram(await program(forever));
+  // Five million writes of 10 bytes take about 3 s, which a busy machine can stretch past Vitest's usual 5 s.
+  it(
+    "stops a program writing for ever by default, after 50 MB, keeping the first 1 MiB",
+    { timeout: 60_000 },
+    async () => {
+      const result = await runProgram(await program(forever));
 
-    expect(result).toMatchObject({ kind: "limit-exceeded", limit: "output", bytes: 10_000_000 });
-    expect(result.counts.stdout).toEqual({ written: 10_000_000, kept: 1024 * 1024 });
-    expect(streamText(result.output, "stdout")).toBe(lines(1_000_000).slice(0, 1024 * 1024));
-  });
+      expect(result).toMatchObject({ kind: "limit-exceeded", limit: "output", bytes: 50_000_000 });
+      expect(result.counts.stdout).toEqual({ written: 50_000_000, kept: 1024 * 1024 });
+      expect(streamText(result.output, "stdout")).toBe(lines(1_000_000).slice(0, 1024 * 1024));
+    },
+  );
 
   it("counts both streams together", async () => {
     const wasm = await program(

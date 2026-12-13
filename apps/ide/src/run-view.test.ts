@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import {
   cutNotices,
   downloadProgress,
+  durationText,
+  memoryText,
   outputBlocks,
   type OutputSegment,
   outputSegments,
@@ -239,6 +241,65 @@ describe("standard input and cut streams (WEB-07)", () => {
       "Standard output reached its limit: the first 1.0 MB are shown, the remaining 2.5 MB were not kept.",
       "Standard error reached its limit: the first 100 bytes are shown, the remaining 20 bytes were not kept.",
     ]);
+  });
+});
+
+describe("limits (WEB-08)", () => {
+  it("says which limit ended a run, with the limit, and that the source is still there", () => {
+    expect(done({ kind: "limit-exceeded", limit: "build-time", ms: 60_000 })).toBe(
+      "Stopped compiling main.c: it took more than 60 seconds, the build time limit. Press Run to start again.",
+    );
+    expect(
+      done({ kind: "limit-exceeded", limit: "run-time", ms: 10_000, diagnostics: "", ...nothing }),
+    ).toBe(
+      "Stopped the program: it ran for more than 10 seconds, its time limit. Press Run to start again.",
+    );
+    expect(
+      done({
+        kind: "limit-exceeded",
+        limit: "output",
+        bytes: 10_000_000,
+        diagnostics: "",
+        ...nothing,
+      }),
+    ).toBe(
+      "Stopped the program: it wrote more than 10.0 MB of output, its output limit. Press Run to start again.",
+    );
+  });
+
+  it("says how much memory a program needs to start when that is over its limit", () => {
+    expect(
+      done({
+        kind: "limit-exceeded",
+        limit: "memory",
+        bytes: 4 * 1024 * 1024,
+        neededBytes: 81 * 65_536,
+        diagnostics: "",
+        ...nothing,
+      }),
+    ).toBe(
+      "The program needs 5.1 MiB of memory to start, more than its 4 MiB memory limit. " +
+        "Make its global and static arrays smaller, then press Run again.",
+    );
+  });
+
+  it("gives time limits in seconds, or in milliseconds below one second", () => {
+    expect([1, 500, 999, 1000, 1500, 10_000, 60_000, 600_000].map(durationText)).toEqual([
+      "1 millisecond",
+      "500 milliseconds",
+      "999 milliseconds",
+      "1 second",
+      "1.5 seconds",
+      "10 seconds",
+      "60 seconds",
+      "600 seconds",
+    ]);
+  });
+
+  it("gives memory sizes in mebibytes, as memory limits are powers of two", () => {
+    expect(
+      [65_536, 1024 * 1024, 81 * 65_536, 256 * 1024 * 1024, 4 * 1024 ** 3].map(memoryText),
+    ).toEqual(["0.1 MiB", "1 MiB", "5.1 MiB", "256 MiB", "4,096 MiB"]);
   });
 });
 

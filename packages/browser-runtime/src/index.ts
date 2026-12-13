@@ -21,12 +21,28 @@ export {
   PROGRAM_NAME,
   SOURCE_FILE,
 } from "./profile.ts";
+export {
+  DEFAULT_RUN_LIMITS,
+  MAX_RUN_LIMITS,
+  runLimits,
+  WASM_PAGE,
+  type RunLimits,
+} from "./limits.ts";
+export {
+  MEMORY_IMPORT,
+  programMemory,
+  ProgramMemoryError,
+  readMemoryImport,
+  type MemoryImport,
+  type ProgramMemory,
+} from "./memory.ts";
 export { describeError, runProgram, type ProgramOptions, type RunResult } from "./run.ts";
 export {
   DEFAULT_STREAM_LIMITS,
   isCut,
   MAX_STREAM_LIMIT,
   NO_OUTPUT,
+  OutputLimitExceeded,
   streamLimits,
   type OutputChunk,
   type OutputStream,

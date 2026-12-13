@@ -2,7 +2,7 @@
 
 The browser execution target: it builds one C file as strict ISO C17 with the [verified toolchain bundle](../toolchain/README.md) and runs the program, all inside the browser. The browser IDE (`apps/ide`) uses it for its Run button.
 
-**Status: WEB-07.** One file, `main.c`, in C17. The program reads standard input given before it starts, and its standard output and error reach the page apart, as it writes them, each kept up to a limit. A run can be stopped at any stage, and stopping it ends the busy worker. See [Limits](#limits).
+**Status: WEB-08.** One file, `main.c`, in C17. The program reads standard input given before it starts, and its standard output and error reach the page apart, as it writes them, each kept up to a limit. A run can be stopped at any stage, and stopping it ends the busy worker. A build or a program that takes too long, a program that writes too much and one that needs too much memory are stopped by the run's [time, memory and output limits](#time-memory-and-output-limits). See [Limits](#limits) for what is not done yet.
 
 In the [package map](https://github.com/Klisson-net/desktop-ide/blob/main/docs/repositories-and-packages.md#shared-package-map), this is a browser adapter: the browser compiler and WASI worker behind the portable "compiler and runtime" interfaces. Those interfaces (an immutable source snapshot, starting and stopping a run, bounded streams and results) do not exist yet; CORE-03, CORE-05 and CORE-06 define them, and this package will implement them.
 
@@ -15,10 +15,12 @@ sequenceDiagram
     participant Runner as Runner worker (one per run)
     Page->>Compiler: build: run ID, source bytes
     Compiler-->>Page: progress, starting, compiling
+    Note over Page: build time limit starts
     Compiler-->>Page: built (messages, program) or build-failed
     Page->>Runner: run: run ID, program, standard input, limits
+    Note over Page: run time limit starts
     Runner-->>Page: output: chunks written so far, counts (while it runs)
-    Runner-->>Page: ran: exit code or trap, final counts
+    Runner-->>Page: ran: exit code, trap or limit reached, final counts
     Page->>Runner: terminate
 ```
 
@@ -39,13 +41,13 @@ WEB-07. All of this is in `src/streams.ts` (the three streams), `src/forward.ts`
 
 **Limits.** Each stream has its own limit, 1 MiB by default (`DEFAULT_STREAM_LIMITS`), and a run can set others up to 64 MiB (`RunOptions.limits`):
 
-| Stream          | Past the limit                                                                                                                                                                                     |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Standard input  | The run is refused before anything starts: `run` rejects with a `RangeError`. The IDE checks the size first and says so.                                                                           |
-| Standard output | The first bytes up to the limit are kept, the rest counted and dropped. The program is not told and keeps running: stopping a program that writes for ever is WEB-08. The other stream is not cut. |
-| Standard error  | The same, with its own limit.                                                                                                                                                                      |
+| Stream          | Past the limit                                                                                                                                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Standard input  | The run is refused before anything starts: `run` rejects with a `RangeError`. The IDE checks the size first and says so.                                                                                                              |
+| Standard output | The first bytes up to the limit are kept, the rest counted and dropped. The program is not told and keeps running, until both streams together reach the [output limit](#time-memory-and-output-limits). The other stream is not cut. |
+| Standard error  | The same, with its own limit.                                                                                                                                                                                                         |
 
-Every outcome of a program that ran (`exited`, `runtime-failure` and `stopped` while running) carries the kept `output` and `counts`: for each output stream, how many bytes were `written` and how many `kept`. A stream was cut when `written > kept` (`isCut`).
+Every outcome of a program that ran (`exited`, `runtime-failure`, `stopped` while running, and `limit-exceeded` for the run time, output and memory limits) carries the kept `output` and `counts`: for each output stream, how many bytes were `written` and how many `kept`. A stream was cut when `written > kept` (`isCut`).
 
 **Output while the program runs.** `RunOptions.onOutput` receives the output as it arrives: the chunks since the last call, in order, and the counts so far. A WebAssembly program runs without giving its worker's event loop a turn, so the runner cannot use a timer to send output later: it posts from inside a write. Holding output back would lose it if the program then ran on silently and was stopped, which is when a learner most needs to see how far it got. So the runner posts each write at once for the first 10,000 writes of a run, then groups writes, posting every 16 ms or 64 KiB (`DEFAULT_FORWARD_POLICY`). One post costs the worker 3 to 6 µs in Chromium, Firefox and WebKit, so the immediate posts add at most about 60 ms. Writes past a limit send only their counts, at most every 16 ms.
 
@@ -65,6 +67,27 @@ Before sending a ready batch, the runner combines consecutive writes to the same
 
 After a phase ends, normally or stopped, the runtime removes its handlers from the worker, so a kept compiler worker holds no reference to an earlier run and its callbacks. `dispose()` stops the current run, if any, and ends the compiler worker too; the IDE calls it when the workspace closes.
 
+## Time, memory and output limits
+
+WEB-08. Besides the stream limits, a run has four limits, in `src/limits.ts`. `DEFAULT_RUN_LIMITS` holds the defaults, and `RunOptions.limits` overrides any of them for one run. `runLimits` checks each value, and `run` rejects with a `RangeError` before anything starts if one is out of range.
+
+| Limit       | Default                  | Allowed                             | What counts                                                                                                                   |
+| ----------- | ------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `buildTime` | 60 s                     | 1 ms to 10 min                      | Compiling and linking `main.c`, from the `compiling` stage. Downloading, checking and starting the compiler do not count.     |
+| `runTime`   | 10 s                     | 1 ms to 10 min                      | The program's run, from when the page hands it to its runner worker: starting the worker and compiling the program count too. |
+| `memory`    | 256 MiB                  | 64 KiB to 4 GiB, in steps of 64 KiB | The program's whole memory: its stack (1 MiB), its global and static data, and what `malloc` gives it.                        |
+| `output`    | 10 MB (10,000,000 bytes) | 0 to 1 GiB                          | Every byte written to standard output and standard error together, including the bytes that the stream limits did not keep.   |
+
+A limit that ends the run gives a `limit-exceeded` outcome that names it in `limit` (`build-time`, `run-time`, `output` or `memory`), with the limit in `ms` or `bytes`.
+
+**Time.** Neither clang nor a WebAssembly program gives its worker a turn, so only the page can time them. When a phase starts, the page sets a timer for its limit. If it fires first, the page terminates the busy worker exactly as [Stop](#stopping-a-run) does: past the build time limit the compiler worker ends and the next run starts a new one; past the run time limit the runner worker ends, and the build's warnings and the output that reached the page are kept. If Stop comes first, or the phase ends, the timer is cleared, so no timer outlives its run.
+
+**Memory.** The program is linked with `--import-memory`: it does not create its own memory, the runner does. The runner reads the size the program needs to start from its import (`readMemoryImport` in `src/memory.ts`) and creates a `WebAssembly.Memory` of that size, with the memory limit as its maximum. The browser refuses to grow it further, so wasi-libc's `malloc` returns `NULL` at the limit and the program decides what to do, as on any computer. A program whose global and static data alone need more than the limit does not start: the outcome says how much it needs (`neededBytes`). A module that defines its own memory, or imports none or a shared or 64-bit one, is refused with a `runtime-failure`, because its memory could not be limited. The memory's layout does not change: the stack first, then the data, then the heap.
+
+**Output.** The capture counts the bytes of both output streams together. The write that would go past the output limit is taken up to the limit, then it throws `OutputLimitExceeded` from inside the program's `fd_write`. That unwinds the program, which C code cannot catch, and the runner reports the limit with the output so far. A write is copied only as far as the stream limits keep it, so a program that writes large blocks past them costs no copying.
+
+**Why these defaults.** A learner's build takes well under a second once the compiler is ready, and 60 s still lets a build with large constant tables finish, while ending one that [would take minutes](#limits). 10 s ends an infinite loop before a learner wonders whether the page is broken, and still leaves a slow but correct solution time to finish. 256 MiB is a common memory limit for programming exercises, and leaves room on a 4 GB Chromebook for the browser and the compiler. 10 MB is ten times the standard output that is kept: plenty for any useful output, and an endless print loop reaches it in about a second (0.9 to 1.4 s in the browser tests).
+
 ## Build profile
 
 `src/profile.ts` holds the only profile until CORE-02 defines the profile model. A project supplies source bytes, never compiler options (F-10 threat model).
@@ -79,17 +102,20 @@ After a phase ends, normally or stopped, the runtime removes its handlers from t
 | `-fno-color-diagnostics`    | Plain text messages                                                                                        |
 | `-Wl,--stack-first`         | The stack sits below the program's data, so a stack overflow traps instead of overwriting global variables |
 | `-Wl,-z,stack-size=1048576` | 1 MiB of stack instead of the linker's default 64 KiB                                                      |
+| `-Wl,--import-memory`       | The runner creates the program's memory, with the memory limit as its maximum (WEB-08)                     |
+| `-Wl,--export-memory`       | The WASI functions read and write the program's memory through this export                                 |
 
 ## How a run ends
 
-| Outcome            | When                                                                          | What it carries                                                          |
-| ------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `exited`           | `main` returned or the program called `exit`                                  | Exit code, compiler warnings, output and its counts                      |
-| `runtime-failure`  | A WebAssembly trap, such as `abort()`, a division by zero or a stack overflow | The browser's error message, warnings, output so far and its counts      |
-| `build-failed`     | The compiler or the linker reported an error; nothing ran                     | Compiler messages                                                        |
-| `stopped`          | The run was stopped through its signal, or by `dispose()`                     | The stage it was in (`during`); warnings, output and counts if it ran    |
-| `toolchain-failed` | The bundle could not be downloaded or failed verification                     | The loader's error code, file, message and whether trying again may help |
-| `failed`           | The runtime itself failed, for example a worker that stopped                  | A message                                                                |
+| Outcome            | When                                                                          | What it carries                                                                                               |
+| ------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `exited`           | `main` returned or the program called `exit`                                  | Exit code, compiler warnings, output and its counts                                                           |
+| `runtime-failure`  | A WebAssembly trap, such as `abort()`, a division by zero or a stack overflow | The browser's error message, warnings, output so far and its counts                                           |
+| `build-failed`     | The compiler or the linker reported an error; nothing ran                     | Compiler messages                                                                                             |
+| `stopped`          | The run was stopped through its signal, or by `dispose()`                     | The stage it was in (`during`); warnings, output and counts if it ran                                         |
+| `limit-exceeded`   | A [limit](#time-memory-and-output-limits) ended the run                       | Which limit and its value; for memory, the bytes needed; warnings, output and counts if the program was built |
+| `toolchain-failed` | The bundle could not be downloaded or failed verification                     | The loader's error code, file, message and whether trying again may help                                      |
+| `failed`           | The runtime itself failed, for example a worker that stopped                  | A message                                                                                                     |
 
 The trap message is the browser's own and differs between engines: for `abort()`, Chromium says `RuntimeError: unreachable`, Firefox `RuntimeError: unreachable executed` and WebKit `RuntimeError: Unreachable code should not be executed (evaluating '…')`.
 
@@ -102,6 +128,7 @@ const runtime = new BrowserRuntime({ bundleBaseUrl: new URL("/toolchain/", locat
 const stop = new AbortController(); // stop.abort() stops the run at any stage
 const outcome = await runtime.run(new TextEncoder().encode(source), {
   stdin: new TextEncoder().encode("3 4\n"), // empty if left out; at most 1 MiB by default
+  limits: { runTime: 5_000 }, // optional: DEFAULT_RUN_LIMITS for the others
   signal: stop.signal,
   onStage: (stage) => {
     // "toolchain" (with download progress), "starting", "compiling", "running"
@@ -119,17 +146,21 @@ The app must serve the bundle and build the workers with the toolchain's Vite pl
 
 ## Tests
 
-| Where                            | What                                                                                                                                                                                                                                                                     |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `test/profile.test.ts`           | The exact clang arguments                                                                                                                                                                                                                                                |
-| `test/build.test.ts`             | The fixture builds cleanly; errors, warnings and link errors come back as text; strict C17; source bytes kept as given                                                                                                                                                   |
-| `test/run.test.ts`               | The fixtures' outcomes; exit codes; the order of the two streams; UTF-8 output; traps keep earlier output; foreign imports refused; standard input byte for byte, sequential `scanf`, input larger than libc's buffer, read-only input; each stream cut at its own limit |
-| `test/streams.test.ts`           | Limits and their checks; the capture cutting a write at the limit and counting the rest; the input and output file descriptors                                                                                                                                           |
-| `test/forward.test.ts`           | The runner's forwarding policy with a test clock: immediate posts, then groups by time and size; counts-only posts; nothing lost or reordered                                                                                                                            |
-| `test/client.test.ts`            | The page side with scripted workers: stages, run IDs, a kept compiler, one runner per run, failures; stopping at each stage, which worker ends, handlers removed, `dispose`                                                                                              |
-| `apps/ide/e2e/run.e2e.ts`        | The fixture and the other outcomes in the built IDE, in each browser                                                                                                                                                                                                     |
-| `apps/ide/e2e/responsive.e2e.ts` | WEB-06 in each browser: typing during the first download and build, a long build and a program that never ends, with the page's longest main-thread pause measured; Stop while downloading, compiling and running, and the browser reporting the stopped worker as ended |
-| `apps/ide/e2e/streams.e2e.ts`    | WEB-07 in each browser: the standard input sample with input typed in the page; 3 MB of output cut at 1 MiB with the page saying so; output shown while a program runs and kept after Stop; an input over its limit refused; the page's longest pause during the flood   |
+| Where                            | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test/profile.test.ts`           | The exact clang arguments                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `test/build.test.ts`             | The fixture builds cleanly; errors, warnings and link errors come back as text; strict C17; source bytes kept as given                                                                                                                                                                                                                                                                                                                                                                                |
+| `test/run.test.ts`               | The fixtures' outcomes; exit codes; the order of the two streams; UTF-8 output; traps keep earlier output; foreign imports refused; standard input byte for byte, sequential `scanf`, input larger than libc's buffer, read-only input; each stream cut at its own limit; `malloc` returning `NULL` at the memory limit, a program too large to start, a program with its own memory refused; the output limit for ever-printing programs, both streams counted, exactly at the limit, one huge write |
+| `test/streams.test.ts`           | Limits and their checks; the capture cutting a write at the limit and counting the rest; the input and output file descriptors; the output limit across both streams; copying a write only as far as it is kept                                                                                                                                                                                                                                                                                       |
+| `test/limits.test.ts`            | The default limits, the allowed ranges and the messages for values out of range                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `test/memory.test.ts`            | Reading the memory import of hand-made modules, refusing those whose memory cannot be limited and malformed ones; a created memory growing to its limit and no further                                                                                                                                                                                                                                                                                                                                |
+| `test/protocol.test.ts`          | The runner's last message leaves out the output it has already sent                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `test/forward.test.ts`           | The runner's forwarding policy with a test clock: immediate posts, then groups by time and size; counts-only posts; nothing lost or reordered                                                                                                                                                                                                                                                                                                                                                         |
+| `test/client.test.ts`            | The page side with scripted workers: stages, run IDs, a kept compiler, one runner per run, failures; stopping at each stage, which worker ends, handlers removed, `dispose`; the time limits with a fake clock (when each starts, which worker ends, Stop first, no timer left) and invalid limits refused                                                                                                                                                                                            |
+| `apps/ide/e2e/run.e2e.ts`        | The fixture and the other outcomes in the built IDE, in each browser                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `apps/ide/e2e/responsive.e2e.ts` | WEB-06 in each browser: typing during the first download and build, a long build and a program that never ends, with the page's longest main-thread pause measured; Stop while downloading, compiling and running, and the browser reporting the stopped worker as ended                                                                                                                                                                                                                              |
+| `apps/ide/e2e/streams.e2e.ts`    | WEB-07 in each browser: the standard input sample with input typed in the page; 3 MB of output cut at 1 MiB with the page saying so; output shown while a program runs and kept after Stop; an input over its limit refused; the page's longest pause during the flood                                                                                                                                                                                                                                |
+| `apps/ide/e2e/limits.e2e.ts`     | WEB-08 in each browser: an infinite loop ended after 10 s with the source, edits, input and output kept; endless output ended at 10 MB, with the page's longest pause measured; `malloc` stopping at 256 MiB; a build ended at 60 s of the page's clock (Playwright's clock), with a new compiler worker for the next run                                                                                                                                                                             |
 
 The unit tests run in Node.js with the npm copy of `@yowasp/clang`, the same compiler as the bundle: `pnpm --filter @klisson/browser-runtime test`.
 
@@ -139,9 +170,12 @@ A fixture is a folder in `fixtures/` with a source file, `expected.json`, the ou
 
 - **One C17 file.** Other standards and profiles are CORE-02, several files WEB-10, C++ WEB-11.
 - **Input given in advance.** The program reads input given before it starts; typing while it waits is WEB-14, and so is the late prompt [described above](#standard-input-and-output).
-- **Stop, but no timeout yet (WEB-08).** A program that never ends runs until the person presses Stop. Time and memory limits, and stopping a program by itself, including one that writes too much, are WEB-08.
+- **Time limits are wall-clock time.** A slow or busy device gets less done in 10 seconds. `runProgram` on its own, as in the unit tests, has no time limit: the page enforces it, with the workers.
 - **Output of a stopped program.** What reached the page is kept. After the first 10,000 writes of a run, output is grouped, so up to 16 ms of the latest output can be lost when the program is then stopped.
-- **Output past a limit** is dropped, not kept somewhere else, and the program keeps running until it ends or is stopped (WEB-08).
+- **Output past a stream limit** is dropped, not kept somewhere else, and the program keeps running until it ends, is stopped or reaches the output limit.
+- **Big global arrays build slowly.** Clang writes a global array's zeros into its object file 4 KiB at a time, and the compiler's in-memory file system (in `@yowasp/clang`'s runtime) copies the whole file at each write, so the build time grows with the square of the array's size: 0.5 s for 4 MiB, 7.5 s for 16 MiB and minutes for 64 MiB (Node.js). Such a program meets the build time limit, so the page says the build took too long rather than that the program needs too much memory. The fix belongs in the YoWASP runtime.
+- **The compiler's memory is not limited.** The bundle's clang declares a memory of up to 4 GiB in its own worker; only the build time limit bounds it. Limiting it means changing the bundle (WEB-12).
+- **C++ could catch the output limit.** It stops a program by throwing from inside a write, which C cannot catch. A C++ program built with WebAssembly exceptions (WEB-11) might catch it with `catch (...)`; each later write throws again, and the run time limit still ends it.
 - **Stopping a build costs the compiler.** Stopping during the download or the build ends the compiler worker, so the next run prepares the compiler again. A finished run keeps it.
 - **Capabilities.** The program's WASI imports, files and arguments are as described above, but checking imports before instantiation, virtual files and their limits are WEB-09, and adversarial isolation tests WEB-12.
 - **Provisional contracts.** The outcomes are this package's own until CORE-05 defines the shared result, and run IDs are internal until CORE-06.

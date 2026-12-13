@@ -42,6 +42,12 @@ const LINK_FLAGS = [
   "-Wl,--stack-first",
   // 1 MiB of stack instead of the linker's default 64 KiB.
   "-Wl,-z,stack-size=1048576",
+  // The program has no memory of its own: it imports one, which the runner
+  // creates with the run's memory limit as its maximum size (WEB-08,
+  // memory.ts). Its stack and data are laid out exactly as before.
+  "-Wl,--import-memory",
+  // It still exports that memory, where the WASI host reads and writes it.
+  "-Wl,--export-memory",
 ] as const;
 
 /** The clang arguments that compile and link SOURCE_FILE into PROGRAM_FILE as strict C17. */

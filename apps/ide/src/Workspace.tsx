@@ -33,12 +33,14 @@ const NOTHING_YET: LiveOutput = { segments: [], counts: NO_OUTPUT };
 
 /**
  * One C17 file, its standard input, Run and Stop buttons and what the run
- * gave (WEB-05 to WEB-07). Plain text areas stand in for the editor (IDE-04,
+ * gave (WEB-05 to WEB-08). Plain text areas stand in for the editor (IDE-04,
  * IDE-20) and the terminal (WEB-14), and the output view is minimal (IDE-10).
  *
  * Compiling and running happen in workers, so the editor stays usable during
  * a run. Stop ends the run's busy worker at once. The program's output appears
- * as it is written, and stays after Stop.
+ * as it is written, and stays after Stop. The runtime's default time, memory
+ * and output limits end a run that goes too far (WEB-08): the status says
+ * which limit, and the source and output stay as they were.
  */
 export function Workspace() {
   const [source, setSource] = useState(STARTER_SOURCE);

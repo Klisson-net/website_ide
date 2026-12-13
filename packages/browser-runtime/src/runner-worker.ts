@@ -6,7 +6,7 @@
  * it ends.
  */
 import { chunksForPage, OutputForwarder } from "./forward.ts";
-import type { ProgramEnded, RunnerMessage, RunRequest } from "./protocol.ts";
+import { programEnded, type RunnerMessage, type RunRequest } from "./protocol.ts";
 import { runProgram } from "./run.ts";
 
 interface RunnerScope {
@@ -23,10 +23,6 @@ scope.onmessage = (event) => {
   void runProgram(wasm, { stdin, limits, onOutput: forwarder.write }).then((result) => {
     forwarder.flush();
     // The page already has the output from the messages above.
-    const ended: ProgramEnded =
-      result.kind === "exited"
-        ? { kind: "exited", exitCode: result.exitCode, counts: result.counts }
-        : { kind: "runtime-failure", message: result.message, counts: result.counts };
-    scope.postMessage({ kind: "ran", runId, result: ended });
+    scope.postMessage({ kind: "ran", runId, result: programEnded(result) });
   });
 };

@@ -23,6 +23,40 @@ export type RunView =
 
 const megabytes = (bytes: number): string => (bytes / 1e6).toFixed(1);
 
+/**
+ * The interface's language, for the `Intl` formats below, until I18N-02
+ * brings the message catalogue and the user's choice of language.
+ */
+const LOCALE = "en";
+
+const seconds = new Intl.NumberFormat(LOCALE, {
+  style: "unit",
+  unit: "second",
+  unitDisplay: "long",
+  maximumFractionDigits: 1,
+});
+const milliseconds = new Intl.NumberFormat(LOCALE, {
+  style: "unit",
+  unit: "millisecond",
+  unitDisplay: "long",
+});
+
+/** A time limit for people: "10 seconds", "1.5 seconds", "500 milliseconds". */
+export const durationText = (ms: number): string =>
+  ms < 1000 ? milliseconds.format(ms) : seconds.format(ms / 1000);
+
+const mebibytes = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
+
+/**
+ * A memory size for people, in mebibytes: "256 MiB", "5.1 MiB". Memory is
+ * limited in 64 KiB pages and its limits are powers of two, which binary
+ * units show as round numbers (256 MiB rather than 268.4 MB). The unit
+ * symbol is language text too (French writes "Mio"): it moves into the
+ * messages with I18N-02.
+ */
+export const memoryText = (bytes: number): string =>
+  `${mebibytes.format(bytes / (1024 * 1024))} MiB`;
+
 /** A size for people: "1 byte", "512 bytes", "12.3 kB", "1.0 MB". */
 export function sizeText(bytes: number): string {
   if (bytes === 1) return "1 byte";
@@ -77,8 +111,28 @@ function outcomeText(outcome: RunOutcome): string {
       return toolchainFailureText(outcome);
     case "stopped":
       return stoppedText(outcome.during);
+    case "limit-exceeded":
+      return limitText(outcome);
     case "failed":
       return `Something went wrong: ${outcome.message.replace(/\.$/, "")}. Press Run to try again.`;
+  }
+}
+
+/**
+ * Which limit ended the run (WEB-08), with the limit itself, so the learner
+ * knows what happened and what the rule is. The source is never touched, so
+ * the page only says how to go on.
+ */
+function limitText(outcome: Extract<RunOutcome, { kind: "limit-exceeded" }>): string {
+  switch (outcome.limit) {
+    case "build-time":
+      return `Stopped compiling main.c: it took more than ${durationText(outcome.ms)}, the build time limit. Press Run to start again.`;
+    case "run-time":
+      return `Stopped the program: it ran for more than ${durationText(outcome.ms)}, its time limit. Press Run to start again.`;
+    case "output":
+      return `Stopped the program: it wrote more than ${sizeText(outcome.bytes)} of output, its output limit. Press Run to start again.`;
+    case "memory":
+      return `The program needs ${memoryText(outcome.neededBytes)} of memory to start, more than its ${memoryText(outcome.bytes)} memory limit. Make its global and static arrays smaller, then press Run again.`;
   }
 }
 

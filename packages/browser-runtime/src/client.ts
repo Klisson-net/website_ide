@@ -10,9 +10,15 @@
  *
  * The program reads the standard input given with the run, and its output
  * reaches the page while it runs, each stream kept up to its limit (WEB-07).
+ *
+ * Limits end a run by themselves (WEB-08): the page stops a build or a
+ * program that takes longer than its time limit, the same way Stop does, and
+ * the runner stops a program that writes more than its output limit or needs
+ * more memory than its memory limit to start (limits.ts).
  */
 import type { BundleErrorCode, BundleProgress } from "@klisson/toolchain";
 import type { OutputBatch } from "./forward.ts";
+import { runLimits, type RunLimits } from "./limits.ts";
 import type {
   BuildRequest,
   CompilerMessage,
@@ -20,13 +26,7 @@ import type {
   RunnerMessage,
   RunRequest,
 } from "./protocol.ts";
-import {
-  NO_OUTPUT,
-  streamLimits,
-  type OutputChunk,
-  type StreamCounts,
-  type StreamLimits,
-} from "./streams.ts";
+import { NO_OUTPUT, type OutputChunk, type StreamCounts } from "./streams.ts";
 
 /** The parts of a Worker the runtime uses, so tests can supply their own. */
 export interface WorkerLike {
@@ -52,8 +52,11 @@ export interface RunOptions {
    * copy it no longer changes. Longer than `limits.stdin`, the run is refused.
    */
   readonly stdin?: Uint8Array;
-  /** Overrides DEFAULT_STREAM_LIMITS for this run. */
-  readonly limits?: Partial<StreamLimits>;
+  /**
+   * Overrides DEFAULT_RUN_LIMITS for this run: the stream limits, the build
+   * and run time limits, and the program's memory and output limits.
+   */
+  readonly limits?: Partial<RunLimits>;
   /** Called each time the run reaches a stage, and for download progress. */
   readonly onStage?: (stage: RunStage) => void;
   /**
@@ -83,8 +86,7 @@ export type RunStage =
 export type RunStageName = RunStage["stage"];
 
 /**
- * How a run ended. Provisional: CORE-05 defines the shared result contract,
- * and WEB-08 adds timeouts and the other limits.
+ * How a run ended. Provisional: CORE-05 defines the shared result contract.
  *
  * Whenever the program ran, `output` holds its kept output in the order it was
  * written and `counts` how many bytes each stream received and kept: a stream
@@ -138,12 +140,50 @@ export type RunOutcome =
       readonly kind: "stopped";
       readonly during: Exclude<RunStageName, "running"> | null;
     }
+  /**
+   * A limit ended the run (WEB-08). "build-time": clang took longer than
+   * `ms` to compile and link main.c and was stopped with its worker, so
+   * nothing ran.
+   */
+  | { readonly kind: "limit-exceeded"; readonly limit: "build-time"; readonly ms: number }
+  /**
+   * "run-time": the program ran longer than `ms` and its runner worker was
+   * terminated. "output": it had written as much as `bytes` allows, and its
+   * next write stopped it. "memory": it needs `neededBytes` to start, more
+   * than `bytes`, and did not start. Each carries the build's warnings, and
+   * the output and counts that reached the page.
+   */
+  | ({
+      readonly kind: "limit-exceeded";
+      readonly limit: "run-time";
+      readonly ms: number;
+    } & ProgramOutcome)
+  | ({
+      readonly kind: "limit-exceeded";
+      readonly limit: "output";
+      readonly bytes: number;
+    } & ProgramOutcome)
+  | ({
+      readonly kind: "limit-exceeded";
+      readonly limit: "memory";
+      readonly bytes: number;
+      readonly neededBytes: number;
+    } & ProgramOutcome)
   /** The runtime itself failed, for example a worker that could not start. */
   | { readonly kind: "failed"; readonly message: string };
 
+/** What an outcome carries whenever the program was built: see RunOutcome. */
+interface ProgramOutcome {
+  /** Compiler warnings, if any. */
+  readonly diagnostics: string;
+  readonly output: readonly OutputChunk[];
+  readonly counts: StreamCounts;
+}
+
 type Built = { readonly kind: "built"; readonly diagnostics: string; readonly wasm: Uint8Array };
 /** How the compiler worker's part of a run can end. */
-type BuildEnd = Built | Exclude<RunOutcome, { kind: "exited" | "runtime-failure" | "stopped" }>;
+type BuildEnd =
+  Built | Extract<RunOutcome, { kind: "build-failed" | "toolchain-failed" | "failed" }>;
 /** How the runner worker's part of a run can end. */
 type ProgramEnd = ProgramEnded | Extract<RunOutcome, { kind: "failed" }>;
 /** What reached the page from the program, kept whether it ended or was stopped. */
@@ -157,6 +197,9 @@ type BuildStage = Exclude<RunStage, { stage: "running" }>;
 /** What a phase of a run resolves with when the run was stopped. */
 const STOPPED = Symbol("stopped");
 type Stopped = typeof STOPPED;
+/** What a phase of a run resolves with when its time limit passed first. */
+const TIMED_OUT = Symbol("timed out");
+type TimedOut = typeof TIMED_OUT;
 
 const noop = (): void => undefined;
 
@@ -199,7 +242,7 @@ export class BrowserRuntime {
    * Builds `source`, the bytes of main.c, as strict C17 and runs it with
    * `options.stdin`. The caller passes copies it no longer changes: edits
    * made during the run do not affect it. One run at a time;
-   * `options.signal` stops it.
+   * `options.signal` stops it, and `options.limits` bound it.
    *
    * Rejects with a RangeError, before anything starts, for an invalid limit
    * or a standard input longer than its limit.
@@ -207,7 +250,7 @@ export class BrowserRuntime {
   async run(source: Uint8Array, options: RunOptions = {}): Promise<RunOutcome> {
     if (this.#stop !== null) throw new Error("Klisson runtime: a run is already in progress.");
     const { onStage = noop, onOutput = noop, signal, stdin = new Uint8Array(0) } = options;
-    const limits = streamLimits(options.limits);
+    const limits = runLimits(options.limits);
     if (stdin.length > limits.stdin) {
       throw new RangeError(
         `Klisson runtime: the standard input is ${String(stdin.length)} bytes, more than the ${String(limits.stdin)}-byte limit.`,
@@ -224,11 +267,13 @@ export class BrowserRuntime {
     const runId = ++this.#runId;
     let during: BuildStage["stage"] | null = null;
     try {
-      const built = await this.#build(runId, source, stop.signal, (stage) => {
+      const built = await this.#build(runId, source, stop.signal, limits.buildTime, (stage) => {
         during = stage.stage;
         onStage(stage);
       });
       if (built === STOPPED) return { kind: "stopped", during };
+      if (built === TIMED_OUT)
+        return { kind: "limit-exceeded", limit: "build-time", ms: limits.buildTime };
       if (built.kind !== "built") return built;
       onStage({ stage: "running" });
       const received: Received = { output: [], counts: NO_OUTPUT };
@@ -245,6 +290,10 @@ export class BrowserRuntime {
       const { diagnostics } = built;
       if (ran === STOPPED) {
         return { kind: "stopped", during: "running", diagnostics, ...received };
+      }
+      if (ran === TIMED_OUT) {
+        const ms = limits.runTime;
+        return { kind: "limit-exceeded", limit: "run-time", ms, diagnostics, ...received };
       }
       if (ran.kind === "failed") return ran;
       // The program's final counts include writes past a limit made after the last batch.
@@ -275,19 +324,20 @@ export class BrowserRuntime {
     runId: number,
     source: Uint8Array,
     signal: AbortSignal,
+    buildTime: number,
     onStage: (stage: BuildStage) => void,
-  ): Promise<BuildEnd | Stopped> {
+  ): Promise<BuildEnd | Stopped | TimedOut> {
     if (signal.aborted) return Promise.resolve(STOPPED);
     const compiler = (this.#compiler ??= this.#createCompilerWorker());
-    // A build cannot be interrupted inside clang, so stopping it ends the
-    // compiler worker; the next run starts a new one.
+    // A build cannot be interrupted inside clang, so stopping it, or its time
+    // limit, ends the compiler worker; the next run starts a new one.
     return phase<BuildEnd>(
       compiler,
       signal,
       () => {
         this.#endCompiler(compiler);
       },
-      (settle) => {
+      (settle, startClock) => {
         compiler.onmessage = (event) => {
           const message = event.data as CompilerMessage;
           if (message.runId !== runId) return;
@@ -296,6 +346,8 @@ export class BrowserRuntime {
               onStage({ stage: "toolchain", progress: message.progress });
               return;
             case "stage":
+              // Only clang's own work counts against the build time limit.
+              if (message.stage === "compiling") startClock(buildTime);
               onStage({ stage: message.stage });
               return;
             case "built":
@@ -335,14 +387,14 @@ export class BrowserRuntime {
     request: RunRequest,
     signal: AbortSignal,
     onOutput: (batch: OutputBatch) => void,
-  ): Promise<ProgramEnd | Stopped> {
+  ): Promise<ProgramEnd | Stopped | TimedOut> {
     if (signal.aborted) return Promise.resolve(STOPPED);
     const runner = this.#createRunnerWorker();
     const end = (): void => {
       // The program's memory goes with its worker.
       runner.terminate();
     };
-    return phase<ProgramEnd>(runner, signal, end, (settle) => {
+    return phase<ProgramEnd>(runner, signal, end, (settle, startClock) => {
       runner.onmessage = (event) => {
         const message = event.data as RunnerMessage;
         if (message.runId !== runId) return;
@@ -357,6 +409,9 @@ export class BrowserRuntime {
         settle({ kind: "failed", message: workerError(event, "program runner") });
       };
       runner.postMessage(request);
+      // A WebAssembly program never gives its worker a turn, so only the
+      // page can measure its time, and only terminating the worker stops it.
+      startClock(request.limits.runTime);
     }).finally(end);
   }
 }
@@ -365,30 +420,45 @@ export class BrowserRuntime {
  * One phase of a run in `worker`. `start` sets the worker's handlers and
  * posts the request; they call `settle` with the phase's result. Aborting
  * `signal` first calls `stop`, which terminates the worker, then settles with
- * STOPPED. Either way the worker's handlers are removed afterwards, so the
- * worker no longer holds this run's callbacks, and a late message is ignored.
+ * STOPPED. `start` may call `startClock(ms)` once to give the phase a time
+ * limit: if the phase has not settled `ms` milliseconds later, `stop` is
+ * called the same way and the phase settles with TIMED_OUT. Whatever ends
+ * the phase, the clock is cleared and the worker's handlers are removed
+ * afterwards, so the worker no longer holds this run's callbacks, and a late
+ * message is ignored.
  */
 function phase<T>(
   worker: WorkerLike,
   signal: AbortSignal,
   stop: () => void,
-  start: (settle: (result: T) => void) => void,
-): Promise<T | Stopped> {
+  start: (settle: (result: T) => void, startClock: (ms: number) => void) => void,
+): Promise<T | Stopped | TimedOut> {
   return new Promise((resolve) => {
     let settled = false;
-    const settle = (result: T | Stopped): void => {
+    let clock: ReturnType<typeof setTimeout> | undefined;
+    const settle = (result: T | Stopped | TimedOut): void => {
       if (settled) return;
       settled = true;
+      clearTimeout(clock);
       signal.removeEventListener("abort", onAbort);
       worker.onmessage = null;
       worker.onerror = null;
       resolve(result);
     };
-    const onAbort = (): void => {
+    const end = (result: Stopped | TimedOut): void => {
       stop();
-      settle(STOPPED);
+      settle(result);
+    };
+    const onAbort = (): void => {
+      end(STOPPED);
+    };
+    const startClock = (ms: number): void => {
+      if (settled || clock !== undefined) return;
+      clock = setTimeout(() => {
+        end(TIMED_OUT);
+      }, ms);
     };
     signal.addEventListener("abort", onAbort);
-    start(settle);
+    start(settle, startClock);
   });
 }

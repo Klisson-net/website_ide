@@ -21,6 +21,8 @@ export interface UnitMetadata {
    * Every identifier that is not reserved (7.1.3) and that the unit's headers
    * add, after brace expansion: "stdc_bit_floor{,_uc}" is stdc_bit_floor and
    * stdc_bit_floor_uc. `pnpm check` verifies that the headers add exactly these.
+   * Empty for a unit whose headers add reserved names only, such as a
+   * header's version macro or a change to the C library's own macros.
    */
   readonly identifiers: readonly string[];
   /**
@@ -68,8 +70,9 @@ export interface Unit extends UnitMetadata {
   readonly asmTests: ReadonlyMap<string, { readonly source: string; readonly expect: RegExp }>;
   /**
    * `same-*.c` programs that must print the same output in C23 with and without
-   * the overlay: they show that a unit that replaces functions keeps the C
-   * library's behaviour for everything C23 did not change.
+   * the overlay: they show that a unit that replaces functions, or changes the
+   * C library's own macros, keeps the C library's behaviour for everything C23
+   * did not change.
    */
   readonly sameTests: ReadonlyMap<string, string>;
   /**
@@ -119,9 +122,9 @@ function parseMetadata(id: string, text: string): UnitMetadata {
     throw new Error(`units/${id}/unit.json: "replaces" must be a list of function names`);
   }
   const replaces = value.replaces ?? [];
-  if (!strings(value.identifiers) || (value.identifiers.length === 0 && replaces.length === 0)) {
+  if (!strings(value.identifiers)) {
     throw new Error(
-      `units/${id}/unit.json: "identifiers" must list the names the unit adds (it may be empty only when "replaces" is not)`,
+      `units/${id}/unit.json: "identifiers" must list the names the unit adds (empty if they are all reserved)`,
     );
   }
   const badReplaced = replaces.filter((name) => !/^[a-z][a-z0-9_]*$/.test(name));

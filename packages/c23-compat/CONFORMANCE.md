@@ -19,7 +19,7 @@ Every check runs in CI on each pull request. "Strict" means `-std=c23` and `-std
 | G   | Rejected calls     | Calls C23 does not allow, such as `stdc_leading_zeros(true)`, fail to compile with a clear message instead of giving a wrong answer.                                                                                                                                                                                                                                                              | `fail-*.c`, check step 5                   |
 | H   | Optimizer          | `memset_explicit` is still called at `-O2` when the buffer is never read again. A plain `memset` in the same function is removed (verified as a control).                                                                                                                                                                                                                                         | `asm-*.c`, check step 5                    |
 | I   | No side effects    | C17 programs and C23 programs that use none of it build to the same bytes with and without the overlay; the overlay builds reproducibly.                                                                                                                                                                                                                                                          | check steps 2, 6, 7                        |
-| J   | Replacements       | A replaced function is redirected in C23 and C2y and never in C17, the archive defines it, and programs that use only what C17 had print the same with and without it.                                                                                                                                                                                                                            | `replaces`, `same-*.c`, check step 11      |
+| J   | Replacements       | A replaced function is redirected in C23 and C2y and never in C17, the archive defines it, and programs that use only what C17 had print the same with and without it, as they must for a unit that changes the C library's own macros.                                                                                                                                                           | `replaces`, `same-*.c`, check steps 11, 12 |
 | K   | Accuracy           | Each function that approximates a mathematical result is compared with GNU MPFR, which rounds correctly, on edge cases, random arguments and arguments next to rounding boundaries. Its largest error, in ulps of the result type, stays within its bound in `unit.json`; a bound of 0.5 ulp requires every result to be correctly rounded. NaNs, infinities and signed zeros must match exactly. | `accuracy.c`, `pnpm accuracy`              |
 
 ## Unit by unit
@@ -177,6 +177,13 @@ The power functions `compoundn`, `pown`, `powr`, `rootn` and `rsqrt` share the u
 - B: 160 calls give the value of the function they select, called directly, in each argument type, with arguments that tell the functions of a family apart (a NaN for the `_num` forms). Selections that the result type cannot show: `fadd(1.0L, 2⁻²⁴ + 2⁻⁸⁰)` is 1 + 2⁻²³, rounded once by `faddl`, where `double` arguments give 1, and likewise for the other `f` macros; the `d` macros always call the `l` function, so `dadd(1.0L, 2⁻⁵³ + 2⁻¹¹⁰)` is 1 + 2⁻⁵²; `llogb(0x1p16000L)` is 16 000. Each argument is evaluated once, and calls in mixed types build with `-Wconversion`, `-Wdouble-promotion` and `-Wfloat-conversion` as errors. G: a complex argument does not compile, with one or two generic parameters and for a narrowing macro (C23 leaves it undefined, 7.27 paragraphs 9 and 11). H: `fromfpx` and `ufromfpx` call the `x` functions, which differ from `fromfp` and `ufromfp` only in the "inexact" exception that WebAssembly does not have.
 - No C: natively, Clang compiles with its own `<tgmath.h>`, which has none of these macros (glibc's has some, for GCC only). A one-off comparison with GCC 13 and glibc 2.39's `<tgmath.h>`, which uses `__builtin_tgmath`, on the 29 macros glibc 2.39 has, printed the same 53 lines (types and values of the results; `fromfp` and its relatives by value only, since glibc 2.39 still returns `intmax_t`). Its program is kept with the task's evidence.
 - Found while developing: the first version passed integer arguments to the functions unconverted, so `-Wconversion` warned about `sinpi(n)` for a `long long` n, where Clang's own C17 macros, such as `sin(n)`, stay silent. The macros now convert each argument explicitly to the type it counts as, as Clang's do.
+
+### tgmath-conj-real — `conj` of a real argument in `<tgmath.h>` (7.27, 7.3.9.4)
+
+- A: `conj` of a `float`, `double`, `long double` or integer argument has the complex type of the argument's real type, an integer counting as `double`, as for a complex argument.
+- B: for 13 values in each real type (signed zeros, ±1.5, subnormals, `FLT_MAX`, infinities and NaNs of both signs), `conj(x)` gives bit for bit what `conjf`, `conj` or `conjl` gives: the argument as the real part and −0 as the imaginary part, which Clang's own `<tgmath.h>` gives as +0. Integer and `bool` arguments give what `conj` gives for the same value as a `double`, and complex arguments still give what the function gives: 239 calls in all. Each argument is evaluated once, and the calls build with `-Wconversion`, `-Wdouble-promotion` and `-Wfloat-conversion` as errors. J: `same-complex-arguments.c` prints the same 81 lines with and without the overlay (`conj`, `sin`, `fabs` and `creal` of complex arguments with special parts).
+- No C: natively, Clang compiles with its own `<tgmath.h>`, which has the same fault. GCC 13 with glibc 2.39's `<tgmath.h>` gives −0, as this unit does (a one-off check, kept with the task's evidence).
+- Found while developing: before anything in Clang's `<tgmath.h>` was changed, each of the 60 type-generic macros it had before C23 was compared with the function C23 says it calls, for every standard argument type, on special and ordinary values (12 639 calls, bit for bit; the program is kept with the task's evidence). `conj` of a real argument is the only difference. llvm-project fixed it after Clang 22 (`main`, checked 2026-12-13).
 
 ## Fault injection
 
@@ -365,6 +372,17 @@ The `tgmath-c23` unit, planted the same way on 2026-12-10 (H is its `asm-fromfpx
 | the `d` narrowing selection with a `default` association  | G (`fail-complex-narrowing.c` compiles)            |
 | `fromfpx` calls `fromfp`                                  | H, after `asm-fromfpx.c` was added                 |
 | `ufromfpx` calls `ufromfp`                                | H                                                  |
+
+The `tgmath-conj-real` unit, planted the same way on 2026-12-13 (J is its `same-complex-arguments.c`):
+
+| Fault planted                                                   | Caught by           |
+| --------------------------------------------------------------- | ------------------- |
+| no fix, so Clang's own `conj`                                   | B (44 failures)     |
+| every argument converted to `_Complex double`                   | A (`static_assert`) |
+| every argument converted to `_Complex long double`              | A                   |
+| the argument evaluated twice                                    | B (69 failures), J  |
+| a complex argument loses its imaginary part                     | B (130 failures), J |
+| the argument keeps its own type, so the faulty overload is used | B (44 failures)     |
 
 ## What the checks cannot prove
 

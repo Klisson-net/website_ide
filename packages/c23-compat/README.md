@@ -12,7 +12,7 @@ It is an **overlay**: extra headers and a small static library that sit beside t
 
 ## What it provides
 
-[INVENTORY.md](INVENTORY.md) lists all 142 C23 library items this module tracks, with each one's status in the pinned C library, with the overlay, and the unit or planned task that covers it. Summary for `@yowasp/clang` 21.1.4-3 (wasi-libc `93bd1f60`):
+[INVENTORY.md](INVENTORY.md) lists all 144 C23 library items this module tracks, with each one's status in the pinned C library, with the overlay, and the unit or planned task that covers it. Summary for `@yowasp/clang` 21.1.4-3 (wasi-libc `93bd1f60`):
 
 | Unit                                             | Adds                                                                                                                                                             | Kind                         |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
@@ -39,8 +39,9 @@ It is an **overlay**: extra headers and a small static library that sit beside t
 | [`math-exp-log-pow`](units/math-exp-log-pow)     | `exp2m1`, `exp10m1`, `log2p1`, `log10p1`, `logp1`, `compoundn`, `pown`, `powr`, `rootn` and `rsqrt` in `<math.h>`, and `exp10` declared and correctly rounded    | New and replaced functions   |
 | [`math-iseqsig`](units/math-iseqsig)             | `iseqsig` in `<math.h>`: the equality comparison for which a NaN argument is a domain error                                                                      | New macro                    |
 | [`tgmath-c23`](units/tgmath-c23)                 | the type-generic macros of `<tgmath.h>` for the functions C23 adds to `<math.h>`, 46 from `acospi` to `dsqrt`                                                    | Macros only                  |
+| [`tgmath-conj-real`](units/tgmath-conj-real)     | `conj` in `<tgmath.h>` with a real argument: the complex conjugate, whose imaginary part is −0, as the `conj` function gives                                     | Changed macros               |
 
-"Declarations only" means the C library already contains the function but declares it only for POSIX or GNU programs, so a strict `-std=c23` program cannot call it.
+"Declarations only" means the C library already contains the function but declares it only for POSIX or GNU programs, so a strict `-std=c23` program cannot call it. "Changed macros" means the unit changes what macros of the C library's own header do, where C23 requires it, and nothing else.
 
 Still missing, and planned as separate tasks (proposed in the handbook checklist):
 
@@ -89,7 +90,7 @@ int printf(const char *restrict, ...) __asm__("__klisson_c23_printf");
 
 Because the header does this only under the C23 guard, a C23 program's calls to `printf` link to `__klisson_c23_printf` in `libc23compat.a`, while C17 programs, and the C library's own calls, still reach the C library's `printf`. The prototype is unchanged, so `&printf`, `-Wformat` and the builtin optimisations keep working. The replacement handles only what C23 added and passes everything else to the C library's function, which it reaches by its real name (`__asm__("vfprintf")`). A format without a C23 conversion goes straight to the C library, so its output and speed are exactly the C library's.
 
-The unit lists the functions in `replaces` in `unit.json`. `pnpm check` then verifies (step 11) that each is redirected in C23 and C2y and not in C17, that the archive defines every replacement, and that each `same-*.c` program, which uses only what C17 already had, prints the same with and without the overlay.
+The unit lists the functions in `replaces` in `unit.json`. `pnpm check` then verifies (steps 11 and 12) that each is redirected in C23 and C2y and not in C17, that the archive defines every replacement, and that each `same-*.c` program, which uses only what C17 already had, prints the same with and without the overlay.
 
 `pnpm crosscheck` also compares the results with a second implementation, the native glibc. [CONFORMANCE.md](CONFORMANCE.md) maps each C23 requirement to the check that covers it, with the results of planting deliberate faults and the limits of the checks. [UPSTREAM.md](UPSTREAM.md) tracks each unit's upstream patch and holds the quarterly check log.
 
@@ -118,7 +119,8 @@ Run them in `packages/c23-compat`, or from the repository root with `pnpm --filt
 8. checks that each header the overlay adds or extends declares exactly the `identifiers` its units list, plus reserved names, and nothing below C23;
 9. checks that the overlay's header text uses no name a program may define as a macro;
 10. compiles each of those headers twice, before and after every other standard header;
-11. for a unit that `replaces` functions: checks that C23 and C2y programs call the replacements and C17 programs never do, that the archive defines them, and that each `same-*.c` prints the same with and without the overlay.
+11. for a unit that `replaces` functions: checks that C23 and C2y programs call the replacements and C17 programs never do, and that the archive defines them;
+12. checks that each unit's `same-*.c` prints the same with and without the overlay.
 
 `pnpm crosscheck` compiles each unit's `crosscheck.c` with the native compiler (`clang`, or `KLISSON_NATIVE_CC`) and C library, runs it in UTC, then builds it for WebAssembly with the overlay in C23 and C2y, and requires identical output. CI runs it on Ubuntu 24.04 (Clang 18, glibc 2.39).
 
@@ -146,13 +148,14 @@ units/memset_explicit/
   asm-*.c              programs whose -O2 assembly must match a regular expression
                        (optional): // expect-asm: ...
   crosscheck.c         a program whose output must equal a native C library's
-  same-*.c             for a unit that replaces functions: programs using only what
-                       C17 had, whose output must not change with the overlay
+  same-*.c             for a unit that replaces functions or changes the C library's
+                       own macros: programs using only what C17 had, whose output
+                       must not change with the overlay
   accuracy.c           for functions that approximate a result: prints the cases
                        that `pnpm accuracy` compares with MPFR (optional)
 ```
 
-`unit.json` may also give `testLinkFlags` for the unit's test, as `strfrom` does to link the long-double `printf` support, and, with `accuracy.c`, `accuracy`: the largest error `pnpm accuracy` accepts for each function, in ulps, as in `{"fadd{,l}": 0.5}`. `identifiers` may use braces, as in `"stdc_leading_zeros{,_uc,_us}"`, and may be empty for a unit that only `replaces` functions. A unit without `crosscheck.c` must say why in `crossCheckSkipped`, usually because the native C library does not have the function yet.
+`unit.json` may also give `testLinkFlags` for the unit's test, as `strfrom` does to link the long-double `printf` support, and, with `accuracy.c`, `accuracy`: the largest error `pnpm accuracy` accepts for each function, in ulps, as in `{"fadd{,l}": 0.5}`. `identifiers` may use braces, as in `"stdc_leading_zeros{,_uc,_us}"`, and is empty for a unit that adds reserved names only, such as one that only `replaces` functions or changes the C library's own macros. A unit without `crosscheck.c` must say why in `crossCheckSkipped`, usually because the native C library does not have the function yet.
 
 ## Adding a unit
 
@@ -162,6 +165,7 @@ units/memset_explicit/
    - Declare things only for C23 and later. The wrappers already do this for `extends/`; a new header in `include/` should `#error` below C23, as `stdbit.h` does.
    - Use reserved names (`__klisson_…`, `__KLISSON_…`) for anything that is not part of the standard, and no parameter names in declarations.
    - Do not define a function the C library already defines. Replace it as described in [Replacing a function the C library already has](#replacing-a-function-the-c-library-already-has), list it in `replaces`, keep the C library's behaviour for everything C23 did not change, and add a `same-*.c` that shows it.
+   - Change a macro of the C library's own header, as `tgmath-conj-real` does, only where C23 requires it, keep everything else as it was, and add a `same-*.c` that shows it.
    - Do not define a header's `__STDC_VERSION_*_H__` macro unless the header is then complete.
    - Where C23 leaves behaviour undefined and the unit chooses something, write it in a comment and test it.
    - Mark every file that ends up in programs `SPDX-License-Identifier: MIT-0` (see [Licence](#licence)).
@@ -216,7 +220,7 @@ When the last unit is gone, or the runtime no longer needs any of it:
 3. for a project whose standard is in `standards` (today `c23` and `c2y`), places `c23-compat/` in the compiler's working directory, adds `compileFlags` to every compile step and adds `linkInputs` after the program's object files on the link step;
 4. for every other standard, adds nothing.
 
-The overlay is 38 files, 265 KB uncompressed (the archive is 212 KB).
+The overlay is 39 files, 266 KB uncompressed (the archive is 212 KB).
 
 ## Known limits
 

@@ -1,0 +1,5 @@
+tgmath-conj-real: 239 calls give what conjf, conj or conjl gives
+conj(2.0f) = 0x1p+1-0x0p+0i, conj(-0.0) = -0x0p+0-0x0p+0i
+conj(1.5L) = 0x1.8p+0-0x0p+0i, conj(3) = 0x1.8p+1-0x0p+0i
+evaluations: 2 for 2 arguments (0x1p+1-0x1p+1i)
+0 failures

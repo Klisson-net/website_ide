@@ -17,9 +17,11 @@
  * 10. Those headers can be included in any order and more than once, with every
  *    other standard header.
  * 11. A unit that replaces C library functions (unit.json "replaces") redirects
- *    each of them in C23 and later, and never before; the archive defines every
- *    replacement; and each of its same-*.c programs prints the same output with
- *    and without the overlay.
+ *    each of them in C23 and later, and never before, and the archive defines
+ *    every replacement.
+ * 12. Each unit's same-*.c programs, which use only what C17 had, print the
+ *    same output with and without the overlay: a unit that replaces functions
+ *    or changes the C library's own macros changes nothing else.
  *
  * `pnpm check --markdown` also prints the inventory as a Markdown table.
  * Exits with status 1 on any failure.
@@ -191,8 +193,8 @@ console.error(
   `Include order: checked with every other standard header except ${order.skipped.join(", ")}.`,
 );
 
-// 11. Replaced functions: redirected in C23 and later only, defined by the
-// archive, and unchanged for the uses C23 did not change.
+// 11. Replaced functions: redirected in C23 and later only, and defined by the
+// archive.
 for (const unit of units.filter((candidate) => candidate.replaces.length > 0)) {
   // _GNU_SOURCE: before C23, the C library declares some of the functions a
   // unit replaces, such as exp10, only for GNU programs.
@@ -240,6 +242,10 @@ for (const unit of units.filter((candidate) => candidate.replaces.length > 0)) {
   const linked = await buildProgram(uses, { standard: "c23", overlay, flags: STRICT });
   if (linked.wasm === null)
     fail(`units/${unit.id}: the archive lacks a replacement:\n${linked.output}`);
+}
+
+// 12. Unchanged behaviour: what C17 already had prints the same with the overlay.
+for (const unit of units) {
   for (const [name, source] of unit.sameTests) {
     const outputs: string[] = [];
     for (const withOverlay of [false, true]) {

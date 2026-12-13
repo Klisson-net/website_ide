@@ -667,6 +667,21 @@ export const INVENTORY: readonly InventoryItem[] = [
     upstream: "missing",
     plan: "REL-01c",
   },
+  {
+    id: "conj of a real argument",
+    header: "tgmath.h",
+    clause: "7.27",
+    // conj(2.0) calls the complex function conj (7.27 paragraph 10), which
+    // negates the sign of the imaginary part: 2 - 0i (7.3.9.4).
+    probe: {
+      kind: "output",
+      includes: ["stdio.h"],
+      code: 'printf("%d", signbit(cimag(conj(2.0))) != 0);',
+      expect: "1",
+    },
+    upstream: "missing",
+    plan: "REL-01c",
+  },
   versionMacro("math.h", "7.12", "missing", "REL-01c"),
   versionMacro("tgmath.h", "7.27", "missing", "REL-01c"),
 

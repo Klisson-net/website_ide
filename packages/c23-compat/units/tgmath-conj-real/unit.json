@@ -1,0 +1,8 @@
+{
+  "title": "conj in <tgmath.h> with a real argument: the complex conjugate, with a negative zero imaginary part",
+  "reference": "ISO/IEC 9899:2024, 7.27 paragraph 10 and 7.3.9.4",
+  "provides": ["conj of a real argument"],
+  "identifiers": [],
+  "testLinkFlags": ["-lc-printscan-long-double"],
+  "crossCheckSkipped": "Natively, Clang compiles with its own <tgmath.h>, which has the same fault. GCC 13 with glibc 2.39's <tgmath.h> gives -0 as the imaginary part, as this unit does (checked once, kept with the task's evidence)."
+}

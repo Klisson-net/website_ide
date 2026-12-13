@@ -6,6 +6,8 @@
  * 3. Without the overlay, every inventory probe gives its recorded `upstream`
  *    status. A change means the C library moved: the message says what to do.
  * 4. With the overlay, every item a unit provides passes, and nothing else changes.
+ *    A unit defines a header's version macro (__STDC_VERSION_MATH_H__) only
+ *    when every other item of that header that C23 requires is provided.
  * 5. Every unit's test.c prints test.expected.txt in each C23-or-later standard,
  *    with -Wall -Wextra -Werror -pedantic-errors, every fail-*.c is rejected,
  *    and the -O2 assembly of every asm-*.c matches its expect-asm line.
@@ -26,7 +28,14 @@
  * `pnpm check --markdown` also prints the inventory as a Markdown table.
  * Exits with status 1 on any failure.
  */
-import { INVENTORY, type InventoryItem, type Status } from "../inventory.ts";
+import {
+  INVENTORY,
+  isOptional,
+  isVersionMacro,
+  requiredGaps,
+  type InventoryItem,
+  type Status,
+} from "../inventory.ts";
 import { checkHeaderText, checkIncludeOrder, checkNames } from "./names.ts";
 import { STANDARDS, buildOverlay, type Overlay } from "./overlay.ts";
 import { buildProgram, runProbe } from "./probe.ts";
@@ -97,6 +106,21 @@ for (const item of INVENTORY) {
     );
   }
   rows.push({ item, upstream: upstream.status, overlay: withOverlay.status, unit });
+}
+// A header's version macro tells a program that the header has everything
+// C23 requires: a unit may define it only when nothing required is missing.
+const providedWithOverlay = new Set(
+  rows.filter((row) => row.overlay === "provided").map((row) => row.item.id),
+);
+for (const { item, unit } of rows) {
+  if (unit === undefined || !isVersionMacro(item)) continue;
+  const gaps = requiredGaps(INVENTORY, item.header, providedWithOverlay);
+  if (gaps.length > 0)
+    fail(
+      `units/${unit.id} defines ${item.id}, but <${item.header}> still lacks ` +
+        `${gaps.map((gap) => `"${gap.id}"`).join(", ")}. Define it only once the header has ` +
+        `everything C23 requires (README.md).`,
+    );
 }
 
 // 5. Unit tests.
@@ -298,7 +322,7 @@ if (process.argv.includes("--markdown")) {
     "| Header | Item | Pinned C library | With overlay | Unit | Planned |",
     "| --- | --- | --- | --- | --- | --- |",
     ...rows.map(({ item, upstream, overlay: status, unit }) => {
-      const planned = item.plan ?? (item.note?.startsWith("Optional") === true ? "optional" : "");
+      const planned = item.plan ?? (isOptional(item) ? "optional" : "");
       const unitCell = unit === undefined ? "" : `[${unit.id}](units/${unit.id})`;
       return `| \`<${item.header}>\` | ${text(item.id)} | ${upstream} | ${status} | ${unitCell} | ${planned} |`;
     }),

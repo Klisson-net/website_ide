@@ -60,6 +60,33 @@ export interface InventoryItem {
   readonly note?: string;
 }
 
+/** C23 lets an implementation leave the item out: its note starts with "Optional". */
+export const isOptional = (item: InventoryItem): boolean =>
+  item.note?.startsWith("Optional") === true;
+
+/** The item is a header's feature test macro, such as __STDC_VERSION_MATH_H__. */
+export const isVersionMacro = (item: InventoryItem): boolean =>
+  /^__STDC_VERSION_\w+_H__$/.test(item.id);
+
+/**
+ * The items of `header` that C23 requires but that are not in `provided`,
+ * leaving out its version macro and optional items. A header's version macro
+ * tells a program that the header has everything C23 requires, so a unit may
+ * define it only when this list is empty.
+ */
+export const requiredGaps = (
+  inventory: readonly InventoryItem[],
+  header: string,
+  provided: ReadonlySet<string>,
+): InventoryItem[] =>
+  inventory.filter(
+    (item) =>
+      item.header === header &&
+      !isVersionMacro(item) &&
+      !isOptional(item) &&
+      !provided.has(item.id),
+  );
+
 const STDBIT_SUFFIXES = ["uc", "us", "ui", "ul", "ull"] as const;
 const STDBIT_ARGS = ["1", "1", "1u", "1ul", "1ull"] as const;
 
@@ -155,7 +182,7 @@ const versionMacro = (
   },
   upstream,
   ...(plan === undefined ? {} : { plan }),
-  note: "Define it only when the whole header conforms to C23.",
+  note: "Define it only when the header has everything else C23 requires; pnpm check refuses it otherwise.",
 });
 
 export const INVENTORY: readonly InventoryItem[] = [

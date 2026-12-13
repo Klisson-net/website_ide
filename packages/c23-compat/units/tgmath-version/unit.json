@@ -1,0 +1,7 @@
+{
+  "title": "__STDC_VERSION_TGMATH_H__: the version of <tgmath.h>, which then has everything C23 requires",
+  "reference": "ISO/IEC 9899:2024, 7.27 paragraph 2",
+  "provides": ["__STDC_VERSION_TGMATH_H__"],
+  "identifiers": [],
+  "crossCheckSkipped": "The native C library, glibc 2.39, does not define __STDC_VERSION_TGMATH_H__."
+}

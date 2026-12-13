@@ -1,0 +1,4 @@
+math-version: __STDC_VERSION_MATH_H__ expands to 202311L
+294 of 294 functions linked, 39 macros, float_t, double_t and FP_CONTRACT
+math_errhandling = 2 (MATH_ERREXCEPT 2)
+0 failures

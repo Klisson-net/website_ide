@@ -41,16 +41,16 @@ It is an **overlay**: extra headers and a small static library that sit beside t
 | [`tgmath-c23`](units/tgmath-c23)                 | the type-generic macros of `<tgmath.h>` for the functions C23 adds to `<math.h>`, 46 from `acospi` to `dsqrt`                                                    | Macros only                  |
 | [`tgmath-conj-real`](units/tgmath-conj-real)     | `conj` in `<tgmath.h>` with a real argument: the complex conjugate, whose imaginary part is −0, as the `conj` function gives                                     | Changed macros               |
 | [`tgmath-bit-precise`](units/tgmath-bit-precise) | bit-precise integer arguments, `_BitInt(N)`, for the 60 type-generic macros that `<tgmath.h>` had before C23, such as `sin` and `pow`                            | Changed macros               |
+| [`math-version`](units/math-version)             | `__STDC_VERSION_MATH_H__`, which tells a program that `<math.h>` has everything C23 requires                                                                     | Version macro                |
+| [`tgmath-version`](units/tgmath-version)         | `__STDC_VERSION_TGMATH_H__`, which tells a program that `<tgmath.h>` has everything C23 requires                                                                 | Version macro                |
 
-"Declarations only" means the C library already contains the function but declares it only for POSIX or GNU programs, so a strict `-std=c23` program cannot call it. "Changed macros" means the unit changes what macros of the C library's own header do, where C23 requires it, and nothing else.
+"Declarations only" means the C library already contains the function but declares it only for POSIX or GNU programs, so a strict `-std=c23` program cannot call it. "Changed macros" means the unit changes what macros of the C library's own header do, where C23 requires it, and nothing else. A "Version macro" unit defines a header's `__STDC_VERSION_*_H__` macro once the C library and the other units give the header everything C23 requires of it, which `pnpm check` verifies.
 
-Still missing, and planned as separate tasks (proposed in the handbook checklist):
-
-- **REL-01c**, the rest of it: the version macros of `<math.h>` and `<tgmath.h>`.
-
-`totalorder`, `totalordermag`, `getpayload`, `setpayload` and `setpayloadsig` are not planned. C23 declares them only for implementations that define `__STDC_IEC_60559_BFP__` and programs that define `__STDC_WANT_IEC_60559_EXT__` (Annex F). This target defines neither, because WebAssembly has no floating-point exceptions or rounding modes.
+Still missing, and planned as a separate task (proposed in the handbook checklist):
 
 - **REL-01d** — `char8_t`, `mbrtoc8`, `c8rtomb`; `const`-preserving `strchr`, `bsearch`, `wcschr` and relatives; `assert(...)` with commas; the new `<fenv.h>` functions; and the `__STDC_VERSION_*_H__` macros of headers that become complete.
+
+`totalorder`, `totalordermag`, `getpayload`, `setpayload` and `setpayloadsig` are not planned. C23 declares them only for implementations that define `__STDC_IEC_60559_BFP__` and programs that define `__STDC_WANT_IEC_60559_EXT__` (Annex F). This target defines neither, because WebAssembly has no floating-point exceptions or rounding modes. Apart from them, and from the decimal and `_FloatN` functions, which C23 also makes optional, the overlay gives `<math.h>` everything C23 lists.
 
 ## How it works
 
@@ -167,7 +167,7 @@ units/memset_explicit/
    - Use reserved names (`__klisson_…`, `__KLISSON_…`) for anything that is not part of the standard, and no parameter names in declarations.
    - Do not define a function the C library already defines. Replace it as described in [Replacing a function the C library already has](#replacing-a-function-the-c-library-already-has), list it in `replaces`, keep the C library's behaviour for everything C23 did not change, and add a `same-*.c` that shows it.
    - Change a macro of the C library's own header, as `tgmath-conj-real` does, only where C23 requires it, keep everything else as it was, and add a `same-*.c` that shows it.
-   - Do not define a header's `__STDC_VERSION_*_H__` macro unless the header is then complete.
+   - Define a header's `__STDC_VERSION_*_H__` macro, as `math-version` does, only when every other item of that header in `inventory.ts` is provided, by the C library or a unit, or marked optional (a note that starts with "Optional"). `pnpm check` refuses it otherwise.
    - Where C23 leaves behaviour undefined and the unit chooses something, write it in a comment and test it.
    - Mark every file that ends up in programs `SPDX-License-Identifier: MIT-0` (see [Licence](#licence)).
 4. Run `pnpm check`, `pnpm crosscheck` and, for a unit with `accuracy.c`, `pnpm accuracy`, then `pnpm check --markdown > INVENTORY.md`, add the unit to [CONFORMANCE.md](CONFORMANCE.md) and its upstream patch to [UPSTREAM.md](UPSTREAM.md), re-pin the toolchain bundle (see [Updating a unit](#updating-a-unit)), and commit with the task ID.
@@ -188,6 +188,7 @@ This module must use the same `@yowasp/clang` version as the browser compiler (t
 | `"X": the C library now provides it, so units/U must not.`                            | wasi-libc caught up on X.                       | [Remove](#removing-a-unit) X from unit U (or the whole unit), and set X to `upstream: "provided"` in `inventory.ts`.                                |
 | `inventory.ts "X": expected upstream "missing", found "hidden"` (or any other change) | The C library changed X, but no unit covers it. | Record the new status in `inventory.ts`. If X is now provided, the planned task for it may no longer be needed.                                     |
 | `units/U/test.c ... does not build cleanly` or a different output                     | The new compiler or library interacts with U.   | Read the diagnostic. A redeclaration conflict usually means the C library now declares the function: check its probe, then remove it from the unit. |
+| `units/U defines __STDC_VERSION_X_H__, but <x.h> still lacks "Y"`                     | Y, which C23 requires, is no longer provided.   | Provide Y again (an item was added to the inventory, or a unit was removed), or remove unit U until the header is complete.                         |
 
 3. When `pnpm check` passes, regenerate INVENTORY.md, re-pin the toolchain bundle (see [Updating a unit](#updating-a-unit)) and commit everything together with the toolchain change.
 
@@ -221,7 +222,7 @@ When the last unit is gone, or the runtime no longer needs any of it:
 3. for a project whose standard is in `standards` (today `c23` and `c2y`), places `c23-compat/` in the compiler's working directory, adds `compileFlags` to every compile step and adds `linkInputs` after the program's object files on the link step;
 4. for every other standard, adds nothing.
 
-The overlay is 40 files, 268 KB uncompressed (the archive is 212 KB).
+The overlay is 42 files, 270 KB uncompressed (the archive is 212 KB).
 
 ## Known limits
 
@@ -229,6 +230,7 @@ The overlay is 40 files, 268 KB uncompressed (the archive is 212 KB).
 - **Invalid `strfrom*` formats.** C23 leaves anything other than `%[.precision]` followed by one of `a A e E f F g G` undefined. These functions store an empty string, set `errno` to `EINVAL` and return -1.
 - **Clang 21 crashes on `fmaximum_numl` and `fminimum_numl`.** It treats them as builtins and cannot lower the long double ones for WebAssembly. Unit `math-minmax` declares them with an assembler name, which makes Clang call the function instead. Remove that once the pinned Clang compiles `__builtin_fmaximum_numl`.
 - **No floating-point exceptions.** WebAssembly has none, so the "invalid" and "inexact" exceptions that C23 describes for `fromfp`, `fromfpx` and signaling NaNs cannot be observed. `fromfp` and its relatives raise them where `<fenv.h>` defines them; the `fmaximum` family and `canonicalize` do not, and would need to on a target with exceptions. `iseqsig` with a NaN argument is a domain error, which raises "invalid" too, so here it changes nothing: `errno` stays as it was, since `math_errhandling` has no `MATH_ERRNO` (glibc, whose `math_errhandling` has it, sets `errno` to `EDOM`).
+- **`math_errhandling` promises exceptions that do not exist.** The C library sets it to `MATH_ERREXCEPT`, and every C standard since C99 then requires `<fenv.h>` to define `FE_DIVBYZERO`, `FE_INVALID` and `FE_OVERFLOW` (C23 7.12 paragraph 20). This target's `<fenv.h>` cannot, since WebAssembly has no floating-point exceptions, and `MATH_ERRNO` would not be true either: the C library's math functions never set `errno`. So a program that tests `math_errhandling & MATH_ERREXCEPT` and then uses `FE_INVALID` does not compile, in every C standard. Unit `math-version` still defines `__STDC_VERSION_MATH_H__`, because C23 did not change this and the header had the same limit in C17.
 - **The C library's `long double` exponentials and logarithms only have `double` precision.** On this target `expl`, `expm1l`, `logl`, `log1pl`, `log2l`, `log10l` and `powl` convert to `double` and back, so their results can be about 2⁶⁰ ulps off, and they overflow at the `double` limits; only `exp2l` of these is a real binary128 function. C23 did not change them, so this module leaves them as they are (fixing them would be a task of its own), but its own `long double` functions do not use them: `exp2m1l`, `log2p1l`, `logp1l` and the others are correctly rounded. `logp1l` and `log1pl` are therefore the same function but not the same results; `logp1` and `logp1f` are `log1p` and `log1pf` exactly, within 0.75 ulp.
 - **`long double` exponentials, logarithms and powers are slow.** binary128 arithmetic is done in software in WebAssembly, and the unit's `long double` functions take about 12 to 17 µs a call, and 22 to 24 µs for the powers (3 µs for `rsqrtl`), where the C library's `exp2l` takes 1.5 µs; the `double` and `float` ones take 40 to 100 ns, and 140 to 250 ns for the powers (15 ns for `rsqrt`).
 - **`long double` powers are correctly rounded except, in theory, within about 2⁻²⁷ ulp of halfway.** Their error before the last rounding is measured, not proven, and is far too small to be seen otherwise: no such result is known. The `double` and `float` powers check their error bound on every call and compute again in `long double` when it is not small enough (Ziv's strategy). The measurements are in [CONFORMANCE.md](CONFORMANCE.md).

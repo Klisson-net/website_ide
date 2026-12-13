@@ -131,8 +131,8 @@ Toolchain: @yowasp/clang 21.1.4-3 (clang version 21.1.4 (https://github.com/YoWA
 | `<tgmath.h>` | type-generic macros for the C23 \<math.h\> functions | missing | provided | [tgmath-c23](units/tgmath-c23) | REL-01c |
 | `<tgmath.h>` | bit-precise integer arguments to the type-generic macros | missing | provided | [tgmath-bit-precise](units/tgmath-bit-precise) | REL-01c |
 | `<tgmath.h>` | conj of a real argument | missing | provided | [tgmath-conj-real](units/tgmath-conj-real) | REL-01c |
-| `<math.h>` | \_\_STDC\_VERSION\_MATH\_H\_\_ | missing | missing |  | REL-01c |
-| `<tgmath.h>` | \_\_STDC\_VERSION\_TGMATH\_H\_\_ | missing | missing |  | REL-01c |
+| `<math.h>` | \_\_STDC\_VERSION\_MATH\_H\_\_ | missing | provided | [math-version](units/math-version) | REL-01c |
+| `<tgmath.h>` | \_\_STDC\_VERSION\_TGMATH\_H\_\_ | missing | provided | [tgmath-version](units/tgmath-version) | REL-01c |
 | `<fenv.h>` | fesetexcept, fetestexceptflag | missing | missing |  | REL-01d |
 | `<fenv.h>` | fegetmode, fesetmode, femode\_t, FE\_DFL\_MODE | missing | missing |  | REL-01d |
 | `<fenv.h>` | \_\_STDC\_VERSION\_FENV\_H\_\_ | missing | missing |  | REL-01d |

@@ -54,29 +54,35 @@ export interface RunLimits extends StreamLimits {
 }
 
 /**
- * The defaults: far more than a learning program needs, small enough that a
- * mistake is caught quickly and cannot take the browser down with it.
+ * The defaults: far more than a learning program needs on a fast computer,
+ * with room left for slower devices and later uses, and still small enough
+ * that a mistake is caught and cannot take the browser down with it. A
+ * low-end device may be several times slower than the machines the tests
+ * run on (WEB-13 measures classroom hardware).
  *
- * - 60 s to build: a C file builds in under a second; only unusual sources
- *   take longer, such as one with tens of megabytes of global arrays, which
- *   the browser compiler writes out very slowly (measured: about 9 s for
- *   16 MiB, minutes for 64 MiB; see the README). Generous, because a build
- *   stopped too early leaves the learner unable to run anything.
- * - 10 s to run: a learner's program that has not finished by then is almost
- *   always stuck in a loop. Stop ends it sooner.
- * - 256 MiB of memory: a common memory limit for programming exercises, and
- *   room left for the compiler and the page on the 4 GB minimum device.
- * - 10 MB of output (decimal, as the page shows sizes): ten times the
- *   standard output a run keeps (1 MiB), so a program that prints a little
- *   too much still finishes, while one that prints for ever is stopped in
- *   a second or two.
+ * - 120 s to build: a C file builds in under a second on a fast computer.
+ *   Slower devices, C++ with its standard library headers (WEB-11) and
+ *   sources with tens of megabytes of global arrays, which the browser
+ *   compiler writes out very slowly (see the README), take longer.
+ *   Generous, because a build stopped too early leaves the learner unable to
+ *   run anything.
+ * - 30 s to run: room for a correct but slow program on a slow device. A
+ *   program still running after that is almost always stuck in a loop, and
+ *   Stop ends it sooner.
+ * - 512 MiB of memory: twice a common memory limit for programming
+ *   exercises, and still room for the compiler and the page on the 4 GB
+ *   minimum device.
+ * - 50 MB of output (decimal, as the page shows sizes): each stream keeps
+ *   only its first 1 MiB anyway, so this limit decides only when a program
+ *   that prints too much is stopped. One that prints for ever reaches it in
+ *   a few seconds, well before its time limit.
  */
 export const DEFAULT_RUN_LIMITS: RunLimits = Object.freeze({
   ...DEFAULT_STREAM_LIMITS,
-  buildTime: 60_000,
-  runTime: 10_000,
-  memory: 256 * MIB,
-  output: 10_000_000,
+  buildTime: 120_000,
+  runTime: 30_000,
+  memory: 512 * MIB,
+  output: 50_000_000,
 });
 
 /** What a limit may be set to, and why it is bounded. */

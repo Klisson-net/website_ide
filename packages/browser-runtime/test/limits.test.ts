@@ -6,15 +6,15 @@ import { DEFAULT_STREAM_LIMITS, MAX_STREAM_LIMIT } from "../src/streams.ts";
 const MIB = 1024 * 1024;
 
 describe("runLimits", () => {
-  it("defaults to 60 s to build, 10 s to run, 256 MiB of memory and 10 MB of output", () => {
+  it("defaults to 120 s to build, 30 s to run, 512 MiB of memory and 50 MB of output", () => {
     expect(runLimits()).toEqual({
       stdin: MIB,
       stdout: MIB,
       stderr: MIB,
-      buildTime: 60_000,
-      runTime: 10_000,
-      memory: 256 * MIB,
-      output: 10_000_000,
+      buildTime: 120_000,
+      runTime: 30_000,
+      memory: 512 * MIB,
+      output: 50_000_000,
     });
     expect(DEFAULT_RUN_LIMITS).toEqual(runLimits());
     // The stream limits are WEB-07's, unchanged.

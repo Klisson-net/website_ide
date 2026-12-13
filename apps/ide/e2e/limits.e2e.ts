@@ -7,10 +7,11 @@
  * compiler worker, and after each limit the next run works.
  *
  * The IDE runs with the runtime's default limits (DEFAULT_RUN_LIMITS). The
- * run time test waits the real 10 seconds. The build time test does not wait
- * 60 seconds: it stops the page's clock (Playwright's clock) and moves it
- * forward itself, while clang really compiles in its worker, which the page
- * clock does not touch.
+ * time tests do not wait the 30 seconds of the run time limit or the 120 of
+ * the build time limit: they stop the page's clock (Playwright's clock),
+ * where the page counts both, and move it forward themselves, while the
+ * program really runs and clang really compiles in their workers, which the
+ * page clock does not touch.
  *
  * The tests run against the production build, with its Content Security Policy.
  */
@@ -44,11 +45,11 @@ import {
 const HELLO = new TextDecoder().decode(fixture("c17-hello").source);
 
 const RUN_TIME_LIMIT =
-  "Stopped the program: it ran for more than 10 seconds, its time limit. Press Run to start again.";
+  "Stopped the program: it ran for more than 30 seconds, its time limit. Press Run to start again.";
 const OUTPUT_LIMIT =
-  "Stopped the program: it wrote more than 10.0 MB of output, its output limit. Press Run to start again.";
+  "Stopped the program: it wrote more than 50.0 MB of output, its output limit. Press Run to start again.";
 const BUILD_TIME_LIMIT =
-  "Stopped compiling main.c: it took more than 60 seconds, the build time limit. Press Run to start again.";
+  "Stopped compiling main.c: it took more than 120 seconds, the build time limit. Press Run to start again.";
 
 /** Same limit as the WEB-06 and WEB-07 tests: what a person would notice as a frozen page. */
 const MAX_MAIN_THREAD_PAUSE_MS = 250;
@@ -98,7 +99,8 @@ int main(void) {
 /**
  * A 64 MiB global array. Clang writes its zeros into the object file 4 KiB
  * at a time, and the compiler's in-memory file system copies the whole file
- * on each write, so this build takes minutes: far past the build time limit.
+ * on each write, so this build takes minutes: it is still compiling when the
+ * test moves the page's clock past the build time limit.
  */
 const BIG_ARRAY = `static int grid[4096][4096];
 
@@ -121,37 +123,15 @@ const streamText = async (page: Page, stream: "stdout" | "stderr"): Promise<stri
     .map((segment) => segment.text)
     .join("");
 
-/**
- * Records when the status line changed, by the page's own clock, from the
- * first paint: a test's own polling would add its delays to the measure.
- */
-async function watchStatusTimes(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const times: { text: string; at: number }[] = [];
-    (window as unknown as { statusTimes: typeof times }).statusTimes = times;
-    new MutationObserver(() => {
-      const text = document.querySelector('[role="status"]')?.textContent;
-      if (text != null && text !== times.at(-1)?.text) times.push({ text, at: performance.now() });
-    }).observe(document, { subtree: true, childList: true, characterData: true });
-  });
-}
-
-/** When the status line last showed `text`, in ms of the page's clock. */
-const statusTime = async (page: Page, text: string): Promise<number> => {
-  const times = await page.evaluate(
-    () => (window as unknown as { statusTimes: { text: string; at: number }[] }).statusTimes,
-  );
-  const entry = times.findLast((time) => time.text === text);
-  if (entry === undefined) throw new Error(`the status never showed "${text}"`);
-  return entry.at;
-};
-
 test("an infinite loop is stopped by the run time limit, and the source, input and output stay", async ({
   page,
-}, testInfo) => {
-  await watchStatusTimes(page);
+}) => {
+  // Playwright's clock replaces the page's timers. Paused below, it moves
+  // only when the test moves it, however long the browser takes meanwhile.
+  await page.clock.install();
   const { errors, workers } = await openIde(page);
-  expect(DEFAULT_RUN_LIMITS.runTime).toBe(10_000);
+  await page.clock.pauseAt(Date.now() + 60_000);
+  expect(DEFAULT_RUN_LIMITS.runTime).toBe(30_000);
 
   await stdinBox(page).fill("kept as typed\n");
   await run(page, INFINITE_LOOP);
@@ -164,18 +144,15 @@ test("an infinite loop is stopped by the run time limit, and the source, input a
   });
   await page.keyboard.type("// typed while it ran");
 
-  // Nobody presses Stop: the limit ends the program.
-  await expect(status(page)).toHaveText(RUN_TIME_LIMIT, { timeout: 30_000 });
-  const ranMs = (await statusTime(page, RUN_TIME_LIMIT)) - (await statusTime(page, "Running"));
-  await testInfo.attach("run time limit", {
-    body: JSON.stringify({ limitMs: DEFAULT_RUN_LIMITS.runTime, ranMs: Math.round(ranMs) }),
-    contentType: "application/json",
-  });
-  console.log(`[${testInfo.project.name}] run time limit: stopped after ${ranMs.toFixed(0)} ms`);
-  // The clock starts when the page hands the program to its runner, just
-  // before the page paints "Running"; it is not late by more than a moment.
-  expect(ranMs).toBeGreaterThan(DEFAULT_RUN_LIMITS.runTime - 100);
-  expect(ranMs).toBeLessThan(DEFAULT_RUN_LIMITS.runTime + 3_000);
+  // Nobody presses Stop: the limit ends the program. The program spins in its
+  // worker; after 29 seconds of the page's clock it still runs, and at 30
+  // seconds the page ends it.
+  await page.clock.fastForward(DEFAULT_RUN_LIMITS.runTime - 1_000);
+  await page.waitForTimeout(1_000);
+  await expect(status(page)).toHaveText("Running");
+  expect(workersOf(workers, RUNNER_WORKER).map((worker) => worker.closed)).toEqual([false]);
+  await page.clock.fastForward(1_000);
+  await expect(status(page)).toHaveText(RUN_TIME_LIMIT, { timeout: 5_000 });
 
   // Nothing was lost: the source with the edit, the input, and the output so far.
   await expect(editor(page)).toHaveValue(`${INFINITE_LOOP}// typed while it ran`);
@@ -206,7 +183,7 @@ test("endless output is stopped by the output limit, the page says what was kept
 }, testInfo) => {
   await watchMainThread(page);
   const { errors, workers } = await openIde(page);
-  expect(DEFAULT_RUN_LIMITS.output).toBe(10_000_000);
+  expect(DEFAULT_RUN_LIMITS.output).toBe(50_000_000);
   // Load the compiler first, so the measurement covers only the output.
   await run(page);
   await expect(status(page)).toHaveText(FINISHED, FIRST_RUN);
@@ -231,10 +208,10 @@ test("endless output is stopped by the output limit, the page says what was kept
   expect(stdout.length).toBe(DEFAULT_RUN_LIMITS.stdout);
   expect(stdout.startsWith("000000000\n000000001\n")).toBe(true);
   expect(stdout.endsWith("000104856\n000104")).toBe(true);
-  // The program wrote 10,000,000 bytes in all: 17 on standard error and
-  // 9,999,983 on standard output, of which 1,048,576 are kept.
+  // The program wrote 50,000,000 bytes in all: 17 on standard error and
+  // 49,999,983 on standard output, of which 1,048,576 are kept.
   await expect(cutNotices(page)).toHaveText([
-    "Standard output reached its limit: the first 1.0 MB are shown, the remaining 9.0 MB were not kept.",
+    "Standard output reached its limit: the first 1.0 MB are shown, the remaining 49.0 MB were not kept.",
   ]);
   await expect(exitLine(page)).toHaveCount(0);
   await expect(editor(page)).toHaveValue(ENDLESS_OUTPUT);
@@ -253,7 +230,7 @@ test("a program's memory stops growing at its memory limit, and malloc says so",
   page,
 }, testInfo) => {
   const { errors } = await openIde(page);
-  expect(DEFAULT_RUN_LIMITS.memory).toBe(256 * 1024 * 1024);
+  expect(DEFAULT_RUN_LIMITS.memory).toBe(512 * 1024 * 1024);
 
   await run(page, GREEDY);
   await expect(status(page)).toHaveText(FINISHED, FIRST_RUN);
@@ -264,9 +241,9 @@ test("a program's memory stops growing at its memory limit, and malloc says so",
     contentType: "text/plain",
   });
   console.log(`[${testInfo.project.name}] memory limit: ${said.trim()}`);
-  // 256 MiB in all, less the program's stack, its data and malloc's own records.
-  expect(mebibytes).toBeGreaterThanOrEqual(250);
-  expect(mebibytes).toBeLessThan(256);
+  // 512 MiB in all, less the program's stack, its data and malloc's own records.
+  expect(mebibytes).toBeGreaterThanOrEqual(506);
+  expect(mebibytes).toBeLessThan(512);
   await expect(editor(page)).toHaveValue(GREEDY);
   expect(errors).toEqual([]);
 });
@@ -291,7 +268,7 @@ test("a build longer than its time limit ends with its compiler worker, and the 
   });
   const { errors, workers } = await openIde(page);
   await page.clock.pauseAt(Date.now() + 60_000);
-  expect(DEFAULT_RUN_LIMITS.buildTime).toBe(60_000);
+  expect(DEFAULT_RUN_LIMITS.buildTime).toBe(120_000);
 
   await run(page, BIG_ARRAY);
   await expect.poll(() => requested, FIRST_RUN).toBe(1);
@@ -302,8 +279,8 @@ test("a build longer than its time limit ends with its compiler worker, and the 
   release();
   await expect(status(page)).toHaveText("Compiling main.c as C17", FIRST_RUN);
 
-  // Clang works on the array in its worker. After 59 seconds of the page's
-  // clock the build goes on; at 60 seconds the limit ends it.
+  // Clang works on the array in its worker. After 119 seconds of the page's
+  // clock the build goes on; at 120 seconds the limit ends it.
   await page.clock.fastForward(DEFAULT_RUN_LIMITS.buildTime - 1_000);
   await page.waitForTimeout(1_000);
   await expect(status(page)).toHaveText("Compiling main.c as C17");

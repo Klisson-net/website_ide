@@ -1,7 +1,13 @@
 // The page side of the runtime, with scripted workers in place of real ones.
 import type { BundleProgress } from "@klisson/toolchain";
-import { describe, expect, it, vi } from "vitest";
-import { BrowserRuntime, type RunStage, type WorkerLike } from "../src/client.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  BrowserRuntime,
+  type RunOptions,
+  type RunOutcome,
+  type RunStage,
+  type WorkerLike,
+} from "../src/client.ts";
 import type {
   BuildRequest,
   CompilerMessage,
@@ -9,7 +15,8 @@ import type {
   RunnerMessage,
   RunRequest,
 } from "../src/protocol.ts";
-import { DEFAULT_STREAM_LIMITS, NO_OUTPUT, type StreamCounts } from "../src/streams.ts";
+import { DEFAULT_RUN_LIMITS, type RunLimits } from "../src/limits.ts";
+import { NO_OUTPUT, type StreamCounts } from "../src/streams.ts";
 
 /** A worker whose replies the test writes: `reply` is called with each posted message. */
 class ScriptedWorker implements WorkerLike {
@@ -108,7 +115,7 @@ describe("BrowserRuntime", () => {
       { kind: "build", runId: 1, bundleBaseUrl: "https://ide.example/toolchain/", source: hello },
     ]);
     expect(runners[0]?.posted).toEqual([
-      { kind: "run", runId: 1, wasm, stdin: new Uint8Array(0), limits: DEFAULT_STREAM_LIMITS },
+      { kind: "run", runId: 1, wasm, stdin: new Uint8Array(0), limits: DEFAULT_RUN_LIMITS },
     ]);
     expect(runners[0]?.terminated).toBe(true);
     expect(compilers[0]?.terminated).toBe(false);
@@ -474,7 +481,7 @@ describe("BrowserRuntime: standard input and output (WEB-07)", () => {
         runId: 1,
         wasm,
         stdin,
-        limits: { ...DEFAULT_STREAM_LIMITS, stdout: 10 },
+        limits: { ...DEFAULT_RUN_LIMITS, stdout: 10 },
       },
     ]);
   });
@@ -589,5 +596,229 @@ describe("BrowserRuntime: standard input and output (WEB-07)", () => {
     });
 
     await expect(runtime.run(hello)).resolves.toMatchObject({ output: [], counts: NO_OUTPUT });
+  });
+});
+
+describe("BrowserRuntime: limits (WEB-08)", () => {
+  // The time limits run on the page's timers, which these tests move by hand.
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Starts a run and records its outcome once it has one. */
+  function start(runtime: BrowserRuntime, options: RunOptions = {}) {
+    const result: { outcome?: RunOutcome } = {};
+    void runtime.run(hello, options).then((outcome) => {
+      result.outcome = outcome;
+    });
+    return result;
+  }
+
+  it("stops a program that runs longer than its time limit, keeping its output and the compiler", async () => {
+    const { runtime, compilers, runners } = setup(builds, (request, worker) => {
+      worker.send({ kind: "output", runId: request.runId, chunks: [hi], counts: afterHi });
+      // ...then the program runs for ever.
+    });
+
+    const run = start(runtime, { limits: { runTime: 2_000 } });
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(run.outcome).toBeUndefined();
+    expect(runners[0]?.terminated).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(run.outcome).toEqual({
+      kind: "limit-exceeded",
+      limit: "run-time",
+      ms: 2_000,
+      diagnostics: "a warning\n",
+      output: [hi],
+      counts: afterHi,
+    });
+    // Its runner worker was terminated, as Stop does; the compiler stays.
+    expect(runners[0]?.terminated).toBe(true);
+    expect(runners[0]?.onmessage).toBeNull();
+    expect(compilers[0]?.terminated).toBe(false);
+    expect(runtime.busy).toBe(false);
+  });
+
+  it("gives a program 10 seconds by default", async () => {
+    const { runtime } = setup(builds, neverEnds);
+
+    const run = start(runtime);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(run.outcome).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(run.outcome).toMatchObject({ kind: "limit-exceeded", limit: "run-time", ms: 10_000 });
+  });
+
+  it("stops clang when the build takes longer than its time limit; the next run starts a new compiler", async () => {
+    let attempts = 0;
+    const { runtime, compilers, runners } = setup((request, worker) => {
+      attempts += 1;
+      if (attempts === 1) stalls({ kind: "stage", runId: 0, stage: "compiling" })(request, worker);
+      else builds(request, worker);
+    });
+
+    const run = start(runtime, { limits: { buildTime: 5_000 } });
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(run.outcome).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(run.outcome).toEqual({ kind: "limit-exceeded", limit: "build-time", ms: 5_000 });
+    expect(compilers[0]?.terminated).toBe(true);
+    expect(compilers[0]?.onmessage).toBeNull();
+    expect(runners).toHaveLength(0);
+    expect(runtime.busy).toBe(false);
+
+    await expect(runtime.run(hello)).resolves.toMatchObject({ kind: "exited" });
+    expect(compilers).toHaveLength(2);
+  });
+
+  it("starts the build clock only when clang starts: loading and starting the toolchain do not count", async () => {
+    let compiler: ScriptedWorker | undefined;
+    const { runtime } = setup((_request, worker) => {
+      compiler = worker;
+    });
+    const send = (message: CompilerMessage): void => {
+      compiler?.send(message);
+    };
+
+    const run = start(runtime, { limits: { buildTime: 1_000 } });
+    await vi.advanceTimersByTimeAsync(0);
+    // A download and a start that each take ten times the build limit.
+    send({ kind: "progress", runId: 1, progress });
+    await vi.advanceTimersByTimeAsync(10_000);
+    send({ kind: "stage", runId: 1, stage: "starting" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(run.outcome).toBeUndefined();
+
+    send({ kind: "stage", runId: 1, stage: "compiling" });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(run.outcome).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(run.outcome).toEqual({ kind: "limit-exceeded", limit: "build-time", ms: 1_000 });
+  });
+
+  it("measures the build and the program separately", async () => {
+    let compiler: ScriptedWorker | undefined;
+    let runner: ScriptedWorker | undefined;
+    const { runtime } = setup(
+      (request, worker) => {
+        compiler = worker;
+        worker.send({ kind: "stage", runId: request.runId, stage: "compiling" });
+      },
+      (_request, worker) => {
+        runner = worker;
+      },
+    );
+
+    const run = start(runtime, { limits: { buildTime: 3_000, runTime: 2_000 } });
+    // The build takes most of its limit...
+    await vi.advanceTimersByTimeAsync(2_900);
+    compiler?.send({ kind: "built", runId: 1, diagnostics: "", wasm });
+    // ...and the program still has its own 2 s.
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(run.outcome).toBeUndefined();
+    runner?.send({ kind: "ran", runId: 1, result: exited });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(run.outcome).toMatchObject({ kind: "exited" });
+  });
+
+  it("leaves no clock running once a run ends", async () => {
+    const { runtime } = setup();
+
+    await runtime.run(hello);
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("lets Stop end a run before its time limit, and the limit never fires afterwards", async () => {
+    const { runtime, runners } = setup(builds, neverEnds);
+    const stop = new AbortController();
+
+    const run = start(runtime, { signal: stop.signal, limits: { runTime: 1_000 } });
+    await vi.advanceTimersByTimeAsync(500);
+    stop.abort();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(run.outcome).toMatchObject({ kind: "stopped", during: "running" });
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(run.outcome).toMatchObject({ kind: "stopped" });
+    expect(runners[0]?.terminated).toBe(true);
+  });
+
+  it("sends the output and memory limits to the runner, which applies them", async () => {
+    const { runtime, runners } = setup();
+
+    await runtime.run(hello, { limits: { output: 5, memory: 2 * 65_536, runTime: 7 } });
+
+    expect(runners[0]?.posted).toEqual([
+      {
+        kind: "run",
+        runId: 1,
+        wasm,
+        stdin: new Uint8Array(0),
+        limits: { ...DEFAULT_RUN_LIMITS, output: 5, memory: 2 * 65_536, runTime: 7 },
+      },
+    ]);
+  });
+
+  it("passes on the runner's output limit with the build's warnings and the output that arrived", async () => {
+    const stopped: ProgramEnded = {
+      kind: "limit-exceeded",
+      limit: "output",
+      bytes: 3,
+      counts: afterHi,
+    };
+    const { runtime } = setup(undefined, (request, worker) => {
+      worker.send({ kind: "output", runId: request.runId, chunks: [hi], counts: afterHi });
+      worker.send({ kind: "ran", runId: request.runId, result: stopped });
+    });
+
+    await expect(runtime.run(hello, { limits: { output: 3 } })).resolves.toEqual({
+      ...stopped,
+      diagnostics: "a warning\n",
+      output: [hi],
+    });
+  });
+
+  it("passes on a program too large to start within its memory limit", async () => {
+    const refused: ProgramEnded = {
+      kind: "limit-exceeded",
+      limit: "memory",
+      bytes: 65_536,
+      neededBytes: 17 * 65_536,
+      counts: NO_OUTPUT,
+    };
+    const { runtime } = setup(undefined, (request, worker) => {
+      worker.send({ kind: "ran", runId: request.runId, result: refused });
+    });
+
+    await expect(runtime.run(hello, { limits: { memory: 65_536 } })).resolves.toEqual({
+      ...refused,
+      diagnostics: "a warning\n",
+      output: [],
+    });
+  });
+
+  it.each<Partial<RunLimits>>([
+    { buildTime: 0 },
+    { runTime: 1.5 },
+    { runTime: 600_001 },
+    { memory: 1_000 },
+    { output: -1 },
+  ])("refuses the invalid limits %o before starting any worker", async (limits) => {
+    const { runtime, compilers } = setup();
+
+    await expect(runtime.run(hello, { limits })).rejects.toThrow(RangeError);
+    expect(compilers).toHaveLength(0);
+    expect(runtime.busy).toBe(false);
   });
 });

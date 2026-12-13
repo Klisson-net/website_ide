@@ -1,7 +1,7 @@
 // The stream pieces on their own: limits, the output capture and the input
 // file descriptor, without a program.
 import { wasi, type Fd } from "@bjorn3/browser_wasi_shim";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_STREAM_LIMITS,
   InputFd,
@@ -9,9 +9,11 @@ import {
   MAX_STREAM_LIMIT,
   NO_OUTPUT,
   OutputCapture,
+  OutputLimitExceeded,
   streamLimits,
   type OutputChunk,
   type StreamCounts,
+  type StreamFd,
 } from "../src/streams.ts";
 import { bytes } from "./helpers.ts";
 
@@ -155,5 +157,145 @@ describe("InputFd", () => {
     expect(input.fd_write(bytes("x"))).toEqual({ ret: wasi.ERRNO_BADF, nwritten: 0 });
     expect(input.fd_seek(0n, wasi.WHENCE_SET).ret).toBe(wasi.ERRNO_SPIPE);
     expect(created.consumed).toBe(0);
+  });
+});
+
+describe("OutputCapture: the output limit (WEB-08)", () => {
+  /** A capture with roomy stream limits and an output limit, and what its listener saw. */
+  function limited(output: number, stdout = 100, stderr = 100) {
+    const seen: [string | null, StreamCounts][] = [];
+    const capture = new OutputCapture({ stdin: 0, stdout, stderr, output }, (chunk, counts) =>
+      seen.push([text(chunk), counts]),
+    );
+    const fds = { 1: capture.fd("stdout"), 2: capture.fd("stderr") };
+    const write = (fd: 1 | 2, piece: string) => fds[fd].fd_write(bytes(piece));
+    return { capture, seen, write };
+  }
+
+  it("takes the part of the write within the limit, then stops the program", () => {
+    const { capture, seen, write } = limited(5);
+
+    expect(write(1, "abc")).toEqual({ ret: wasi.ERRNO_SUCCESS, nwritten: 3 });
+    expect(() => write(1, "defg")).toThrow(OutputLimitExceeded);
+
+    expect(capture.chunks.map(text)).toEqual(["stdout:abc", "stdout:de"]);
+    // Written counts what the runtime took: never more than the limit.
+    expect(capture.counts.stdout).toEqual({ written: 5, kept: 5 });
+    expect(seen.map(([chunk]) => chunk)).toEqual(["stdout:abc", "stdout:de"]);
+  });
+
+  it("says which limit was exceeded", () => {
+    const { write } = limited(2);
+
+    let thrown: unknown;
+    try {
+      write(2, "xyz");
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(OutputLimitExceeded);
+    expect(thrown).toMatchObject({
+      name: "OutputLimitExceeded",
+      limit: 2,
+      message: "Klisson runtime: the program wrote more than its 2-byte output limit.",
+    });
+  });
+
+  it("lets a program write exactly up to the limit; the next byte stops it, and nothing changes", () => {
+    const { capture, seen, write } = limited(4);
+
+    write(1, "ab");
+    write(2, "cd");
+    expect(capture.counts).toEqual({
+      stdout: { written: 2, kept: 2 },
+      stderr: { written: 2, kept: 2 },
+    });
+    const before = capture.counts;
+
+    expect(() => write(1, "e")).toThrow(OutputLimitExceeded);
+    // A write refused whole leaves the counts and the listener alone.
+    expect(capture.counts).toBe(before);
+    expect(seen).toHaveLength(2);
+    // Every later write is refused too, should the program get to make one.
+    expect(() => write(2, "f")).toThrow(OutputLimitExceeded);
+  });
+
+  it("counts both streams together against the one limit", () => {
+    const { capture, write } = limited(10);
+
+    write(1, "1234");
+    write(2, "5678");
+    expect(() => write(1, "9abc")).toThrow(OutputLimitExceeded);
+
+    expect(capture.counts).toEqual({
+      stdout: { written: 6, kept: 6 },
+      stderr: { written: 4, kept: 4 },
+    });
+  });
+
+  it("still keeps only each stream's own limit of what it took", () => {
+    const { capture, write } = limited(8, 3);
+
+    write(1, "abcdef");
+    expect(() => write(1, "ghij")).toThrow(OutputLimitExceeded);
+
+    expect(capture.chunks.map(text)).toEqual(["stdout:abc"]);
+    expect(capture.counts.stdout).toEqual({ written: 8, kept: 3 });
+  });
+
+  it("stops at the first byte with a limit of 0, and never on an empty write", () => {
+    const { capture, write } = limited(0);
+
+    expect(write(1, "")).toEqual({ ret: wasi.ERRNO_SUCCESS, nwritten: 0 });
+    expect(() => write(1, "x")).toThrow(OutputLimitExceeded);
+    expect(capture.counts).toBe(NO_OUTPUT);
+  });
+
+  it("has no output limit unless one is given, as in WEB-07", () => {
+    const capture = new OutputCapture({ stdin: 0, stdout: 1, stderr: 1 });
+    const fd = capture.fd("stdout");
+
+    for (let index = 0; index < 1000; index++) fd.fd_write(bytes("0123456789"));
+
+    expect(capture.counts.stdout).toEqual({ written: 10_000, kept: 1 });
+  });
+});
+
+describe("StreamFd: copying a write only as far as it is kept (WEB-08)", () => {
+  it("copies no more of a write than the stream keeps, whatever its length", () => {
+    const capture = new OutputCapture({ stdin: 0, stdout: 5, stderr: 5 });
+    const copy = vi.fn((count: number) => new Uint8Array(count).fill(0x61));
+
+    // A 100 MB write, as a program writing a huge buffer in one call makes.
+    const result = capture.fd("stdout").write(100_000_000, copy);
+
+    expect(result).toEqual({ ret: wasi.ERRNO_SUCCESS, nwritten: 100_000_000 });
+    expect(copy.mock.calls).toEqual([[5]]);
+    expect(capture.counts.stdout).toEqual({ written: 100_000_000, kept: 5 });
+
+    // Past the limit, nothing is copied at all.
+    capture.fd("stdout").write(1_000, copy);
+    expect(copy).toHaveBeenCalledTimes(1);
+  });
+
+  it("copies nothing of a write past the output limit", () => {
+    const capture = new OutputCapture({ stdin: 0, stdout: 100, stderr: 100, output: 3 });
+    const copy = vi.fn((count: number) => new Uint8Array(count));
+
+    expect(() => capture.fd("stderr").write(50, copy)).toThrow(OutputLimitExceeded);
+    expect(copy.mock.calls).toEqual([[3]]);
+  });
+
+  it("refuses a write to standard input without copying it", () => {
+    const copy = vi.fn((count: number) => new Uint8Array(count));
+
+    const input: StreamFd = new InputFd(bytes("abc"));
+
+    expect(input.write(1_000_000, copy)).toEqual({
+      ret: wasi.ERRNO_BADF,
+      nwritten: 0,
+    });
+    expect(copy).not.toHaveBeenCalled();
   });
 });

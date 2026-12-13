@@ -3,8 +3,9 @@
  * run's ID, so a message that arrives late from an earlier run is ignored.
  */
 import type { BundleErrorCode, BundleProgress } from "@klisson/toolchain";
+import type { RunLimits } from "./limits.ts";
 import type { RunResult } from "./run.ts";
-import type { OutputChunk, StreamCounts, StreamLimits } from "./streams.ts";
+import type { OutputChunk, StreamCounts } from "./streams.ts";
 
 /** Page to compiler worker: build one C file. */
 export interface BuildRequest {
@@ -51,7 +52,11 @@ export interface RunRequest {
   readonly wasm: Uint8Array;
   /** Standard input, already checked against `limits.stdin`. */
   readonly stdin: Uint8Array;
-  readonly limits: StreamLimits;
+  /**
+   * The run's limits, already checked. The runner applies the output and
+   * memory limits; the page applies the time limits by terminating it.
+   */
+  readonly limits: RunLimits;
 }
 
 /** How the program ended, without its output: the page has it from the "output" messages. */
@@ -60,6 +65,13 @@ export type ProgramEnded = RunResult extends infer Result
     ? Omit<Result, "output">
     : never
   : never;
+
+/** `result` without its output, for the "ran" message; every other field is kept. */
+export function programEnded(result: RunResult): ProgramEnded {
+  const ended: Record<string, unknown> = { ...result };
+  delete ended["output"];
+  return ended as ProgramEnded;
+}
 
 /** Runner worker to page. */
 export type RunnerMessage =

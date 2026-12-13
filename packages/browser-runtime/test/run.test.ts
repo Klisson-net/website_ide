@@ -2,6 +2,9 @@
 // the same WASI host as the runner worker.
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildC17 } from "../src/build.ts";
+import { DEFAULT_RUN_LIMITS, WASM_PAGE } from "../src/limits.ts";
+import { readMemoryImport } from "../src/memory.ts";
+import { c17BuildArguments, PROGRAM_FILE, SOURCE_FILE } from "../src/profile.ts";
 import { runProgram } from "../src/run.ts";
 import { NO_OUTPUT, streamLimits, type OutputChunk, type StreamCounts } from "../src/streams.ts";
 import { bytes, clang, fixture, loadClang, program, streamText } from "./helpers.ts";
@@ -23,10 +26,15 @@ describe("the hello-world fixture (WEB-05)", () => {
   });
 });
 
-/** `(module (type (func)) (import "<module>" "<name>" (func (type 0))))`, in binary. */
+/**
+ * `(module (type (func)) (import "<module>" "<name>" (func (type 0)))
+ * (import "env" "memory" (memory 1)))`, in binary: a program with the
+ * profile's imported memory that also imports one function.
+ */
 function importingModule(module: string, name: string): Uint8Array {
   const text = (value: string): number[] => [value.length, ...bytes(value)];
-  const imports = [1, ...text(module), ...text(name), 0x00, 0x00];
+  const imports = [2, ...text(module), ...text(name), 0x00, 0x00];
+  imports.push(...text("env"), ...text("memory"), 0x02, 0x00, 0x01);
   return new Uint8Array([
     ...[0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00],
     ...[0x01, 0x04, 0x01, 0x60, 0x00, 0x00],
@@ -141,16 +149,17 @@ describe("runProgram", () => {
     });
   });
 
-  it("offers nothing but WASI: a module importing anything else cannot start", async () => {
-    const otherModule = await runProgram(importingModule("env", "f"));
+  it("offers nothing but WASI and the memory: a module importing anything else cannot start", async () => {
+    const otherModule = await runProgram(importingModule("js", "f"));
+    const besideTheMemory = await runProgram(importingModule("env", "f"));
     const unknownFunction = await runProgram(importingModule("wasi_snapshot_preview1", "nope"));
 
     expect(otherModule).toMatchObject({ kind: "runtime-failure", output: [] });
     expect(otherModule.kind === "runtime-failure" && otherModule.message).toMatch(/^TypeError: /);
-    expect(unknownFunction).toMatchObject({ kind: "runtime-failure", output: [] });
-    expect(unknownFunction.kind === "runtime-failure" && unknownFunction.message).toMatch(
-      /^LinkError: /,
-    );
+    for (const refused of [besideTheMemory, unknownFunction]) {
+      expect(refused).toMatchObject({ kind: "runtime-failure", output: [] });
+      expect(refused.kind === "runtime-failure" && refused.message).toMatch(/^LinkError: /);
+    }
   });
 
   it("reports bytes that are not WebAssembly as a runtime failure", async () => {
@@ -350,5 +359,217 @@ describe("runProgram: bounded output (WEB-07)", () => {
     expect(result).toMatchObject({ kind: "runtime-failure" });
     expect(streamText(result.output, "stdout")).toBe("0\n1\n2\n");
     expect(result.counts.stdout).toEqual({ written: 290, kept: 6 });
+  });
+});
+
+describe("runProgram: the memory limit (WEB-08)", () => {
+  const MIB = 1024 * 1024;
+  /** Allocates 1 MiB blocks until malloc fails, then says how many it got. */
+  const allocateAll = [
+    "#include <stdio.h>",
+    "#include <stdlib.h>",
+    "int main(void) {",
+    "  size_t blocks = 0;",
+    "  char *block;",
+    "  while ((block = malloc(1 << 20)) != NULL) { block[0] = 1; blocks++; }",
+    '  printf("%zu\\n", blocks);',
+    "  return 0;",
+    "}",
+    "",
+  ].join("\n");
+
+  /** How many 1 MiB blocks the program got under `memory`. */
+  async function blocksUnder(memory: number): Promise<number> {
+    const result = await runProgram(await program(allocateAll), { limits: { memory } });
+    expect(result).toMatchObject({ kind: "exited", exitCode: 0 });
+    return Number(streamText(result.output, "stdout"));
+  }
+
+  it("gives the program a memory it imports, sized to what it needs to start", async () => {
+    const wasm = await program("int main(void) { return 0; }\n");
+
+    // 1 MiB of stack and a little data, and no maximum of its own: the run sets it.
+    const { initialPages, maximumPages } = readMemoryImport(wasm);
+    expect(initialPages).toBeGreaterThanOrEqual(16);
+    expect(initialPages).toBeLessThan(20);
+    expect(maximumPages).toBeNull();
+    await expect(runProgram(wasm)).resolves.toMatchObject({ kind: "exited", exitCode: 0 });
+  });
+
+  it("makes malloc return NULL at the limit, and the program goes on", async () => {
+    // About 1 MiB goes to the stack and data, and a little to malloc's own records.
+    const small = await blocksUnder(16 * MIB);
+    const larger = await blocksUnder(64 * MIB);
+
+    expect(small).toBeGreaterThanOrEqual(13);
+    expect(small).toBeLessThan(16);
+    expect(larger).toBeGreaterThanOrEqual(61);
+    expect(larger).toBeLessThan(64);
+  });
+
+  it("allows 256 MiB by default", async () => {
+    const blocks = await blocksUnder(DEFAULT_RUN_LIMITS.memory);
+
+    expect(blocks).toBeGreaterThanOrEqual(250);
+    expect(blocks).toBeLessThan(256);
+  });
+
+  it("refuses to start a program whose stack and static data need more than the limit", async () => {
+    const wasm = await program(
+      "static char grid[4 << 20];\nint main(void) { grid[1] = 1; return grid[1] - 1; }\n",
+    );
+    const needed = readMemoryImport(wasm).initialPages * WASM_PAGE;
+    const seen: unknown[] = [];
+
+    const refused = await runProgram(wasm, {
+      limits: { memory: 4 * MIB },
+      onOutput: (chunk) => seen.push(chunk),
+    });
+    const started = await runProgram(wasm, { limits: { memory: 8 * MIB } });
+
+    // 4 MiB of array, 1 MiB of stack and a little data.
+    expect(needed).toBeGreaterThan(5 * MIB);
+    expect(refused).toEqual({
+      kind: "limit-exceeded",
+      limit: "memory",
+      bytes: 4 * MIB,
+      neededBytes: needed,
+      output: [],
+      counts: NO_OUTPUT,
+    });
+    expect(seen).toEqual([]);
+    expect(started).toMatchObject({ kind: "exited", exitCode: 0 });
+  });
+
+  it("rejects a memory limit that is not a whole number of pages", async () => {
+    const wasm = await program("int main(void) { return 0; }\n");
+
+    await expect(runProgram(wasm, { limits: { memory: 1_000_000 } })).rejects.toThrow(
+      "the memory limit must be a whole number of bytes",
+    );
+  });
+
+  it("refuses a program that defines its own memory, which could not be limited", async () => {
+    // Built without the profile's --import-memory.
+    const built = await clang(
+      c17BuildArguments().filter((flag) => !flag.endsWith("-memory")),
+      { [SOURCE_FILE]: bytes("int main(void) { return 0; }\n") },
+    );
+    const wasm = built.files[PROGRAM_FILE];
+    if (!(wasm instanceof Uint8Array)) throw new Error(built.output);
+
+    await expect(runProgram(wasm)).resolves.toMatchObject({
+      kind: "runtime-failure",
+      message:
+        "ProgramMemoryError: Klisson runtime: the program's memory cannot be limited: it defines a memory of its own.",
+      output: [],
+    });
+  });
+});
+
+describe("runProgram: the output limit (WEB-08)", () => {
+  /** Writes a numbered 10-byte line for ever: 000000000, 000000001... */
+  const forever = [
+    "#include <stdio.h>",
+    "int main(void) {",
+    '  for (unsigned long i = 0;; i++) printf("%09lu\\n", i);',
+    "}",
+    "",
+  ].join("\n");
+  const lines = (count: number): string =>
+    Array.from({ length: count }, (_, i) => `${String(i).padStart(9, "0")}\n`).join("");
+
+  it("stops a program that writes for ever once it has written as much as the limit allows", async () => {
+    const seen: StreamCounts[] = [];
+    const result = await runProgram(await program(forever), {
+      limits: { output: 100_000 },
+      onOutput: (_chunk, counts) => seen.push(counts),
+    });
+
+    expect(result).toMatchObject({ kind: "limit-exceeded", limit: "output", bytes: 100_000 });
+    // 10,000 whole lines: the 10,001st write was the one stopped.
+    expect(streamText(result.output, "stdout")).toBe(lines(10_000));
+    expect(result.counts).toEqual({
+      stdout: { written: 100_000, kept: 100_000 },
+      stderr: { written: 0, kept: 0 },
+    });
+    expect(seen).toHaveLength(10_000);
+    expect(seen.at(-1)).toEqual(result.counts);
+  });
+
+  it("stops a program writing for ever by default, after 10 MB, keeping the first 1 MiB", async () => {
+    const result = await runProgram(await program(forever));
+
+    expect(result).toMatchObject({ kind: "limit-exceeded", limit: "output", bytes: 10_000_000 });
+    expect(result.counts.stdout).toEqual({ written: 10_000_000, kept: 1024 * 1024 });
+    expect(streamText(result.output, "stdout")).toBe(lines(1_000_000).slice(0, 1024 * 1024));
+  });
+
+  it("counts both streams together", async () => {
+    const wasm = await program(
+      [
+        "#include <stdio.h>",
+        "int main(void) {",
+        '  for (int i = 0; i < 100; i++) { puts("out"); fputs("err\\n", stderr); }',
+        "  return 0;",
+        "}",
+        "",
+      ].join("\n"),
+    );
+
+    const result = await runProgram(wasm, { limits: { output: 20 } });
+
+    expect(result).toMatchObject({ kind: "limit-exceeded", limit: "output" });
+    // out, err, out, err, then "out" fits whole and the next "err" not at all.
+    expect(result.counts).toEqual({
+      stdout: { written: 12, kept: 12 },
+      stderr: { written: 8, kept: 8 },
+    });
+  });
+
+  it("lets a program that writes exactly the limit finish normally", async () => {
+    const wasm = await program(
+      '#include <stdio.h>\nint main(void) { fputs("12345", stdout); fputs("6789\\n", stderr); return 7; }\n',
+    );
+
+    const result = await runProgram(wasm, { limits: { output: 10 } });
+
+    expect(result).toMatchObject({ kind: "exited", exitCode: 7 });
+    expect(result.counts).toEqual({
+      stdout: { written: 5, kept: 5 },
+      stderr: { written: 5, kept: 5 },
+    });
+  });
+
+  it("stops a single huge write in its middle", async () => {
+    // One fwrite of 8 MiB, under a 1 MiB output limit.
+    const wasm = await program(
+      [
+        "#include <stdio.h>",
+        "#include <stdlib.h>",
+        "#include <string.h>",
+        "int main(void) {",
+        "  size_t size = 8 << 20;",
+        "  char *buffer = malloc(size);",
+        "  if (buffer == NULL) return 1;",
+        "  memset(buffer, 'x', size);",
+        "  fwrite(buffer, 1, size, stdout);",
+        '  fputs("not reached\\n", stderr);',
+        "  return 0;",
+        "}",
+        "",
+      ].join("\n"),
+    );
+
+    const result = await runProgram(wasm, {
+      limits: { output: 1024 * 1024, stdout: 1000 },
+    });
+
+    expect(result).toMatchObject({ kind: "limit-exceeded", limit: "output", bytes: 1024 * 1024 });
+    expect(result.counts).toEqual({
+      stdout: { written: 1024 * 1024, kept: 1000 },
+      stderr: { written: 0, kept: 0 },
+    });
+    expect(streamText(result.output, "stdout")).toBe("x".repeat(1000));
   });
 });

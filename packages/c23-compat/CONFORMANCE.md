@@ -2,7 +2,7 @@
 
 How each unit is checked against ISO/IEC 9899:2024 (C23), what the checks found, and what they cannot prove. The goal is that a learner's C23 program behaves exactly as the standard says, whether a function comes from this module or, later, from the C library.
 
-**Last full run:** 2026-12-10, `@yowasp/clang` 21.1.4-3 (wasi-libc `93bd1f60`), native reference Clang 18.1.3 with glibc 2.39 and MPFR 4.2.1 (Ubuntu 24.04, as on the GitHub `ubuntu-24.04` runner). `pnpm check`, `pnpm crosscheck` and `pnpm accuracy` pass. [Fault injection](#fault-injection) caught 13 of 14 planted faults in the REL-01a units (the one it missed is a difference that no C program can observe) and all 11 in the REL-01b units, after one test was added for a fault the first run missed.
+**Last full run:** 2026-12-13, `@yowasp/clang` 21.1.4-3 (wasi-libc `93bd1f60`), native reference Clang 18.1.3 with glibc 2.39 and MPFR 4.2.1 (Ubuntu 24.04, as on the GitHub `ubuntu-24.04` runner). `pnpm check`, `pnpm crosscheck` and `pnpm accuracy` pass. [Fault injection](#fault-injection) caught 13 of 14 planted faults in the REL-01a units (the one it missed is a difference that no C program can observe), all 11 in the REL-01b units, after one test was added for a fault the first run missed, and 124 of 134 in the REL-01c units; each of the ten it missed there changes results rarely or not at all on this target, as its table explains.
 
 ## The checks
 
@@ -191,6 +191,18 @@ The power functions `compoundn`, `pown`, `powr`, `rootn` and `rsqrt` share the u
 - B: 310 calls with arguments of six bit-precise types, signed and unsigned, give bit for bit what the same value converted to `double` gives; each argument is evaluated once, and calls in mixed types build with `-Wconversion`, `-Wdouble-promotion` and `-Wfloat-conversion` as errors. G: a pointer argument is still rejected, with the message of Clang's own `<tgmath.h>`. J: `same-standard-types.c` prints the same 592 lines with and without the overlay: for every other argument type (the standard floating, complex and integer types, `bool`, `char`, an enumeration with a fixed underlying type, and Clang's `__fp16`), each macro still selects the function Clang selects. It leaves out `conj` with a real argument, which `tgmath-conj-real` changes.
 - No C: natively, Clang's `<tgmath.h>` has the same gap, and GCC 13 has no bit-precise types.
 - Found while developing: Clang's `<tgmath.h>` chooses the type for these macros with an overloaded function, `__tg_promote`, which has no overload for the bit-precise types, so `sin(b)` failed with "call to '__tg_promote' is ambiguous" (llvm-project `main` is the same on 2026-12-13). The unit hands `__tg_promote` an `int` for a bit-precise argument only, rather than replacing its selection with a `_Generic` one, which would also have changed other types, such as `__fp16` from `float` to `double`. Also, the C library's `CMPLX`, `CMPLXF` and `CMPLXL` do not compile with `-pedantic-errors`, in C11 and later: musl defines them, for Clang, with a complex initializer that Clang reports as an extension (`-Wcomplex-component-init`). The test writes its complex values with `I` instead.
+
+### math-version — `__STDC_VERSION_MATH_H__` (7.12 paragraph 2)
+
+- A: the macro can be tested in `#if` and equals `202311L`. B: it expands to exactly the token `202311L`, as C23 says. The test also checks what the macro announces: all 294 functions of 7.12 are declared and link (a pointer to each, through the generic function pointer type), the 39 macros are defined, `float_t` and `double_t` are `float` and `double`, as `FLT_EVAL_METHOD` 0 requires, and the `FP_CONTRACT` pragma is accepted. It leaves out what C23 makes optional: the decimal and `_FloatN` functions, Annex F's `totalorder`, `totalordermag`, `getpayload`, `setpayload` and `setpayloadsig`, and the `FP_FAST_*` macros.
+- `pnpm check` refuses a unit that defines a header's `__STDC_VERSION_*_H__` macro while an item of that header in the inventory is neither provided nor optional (step 4; `pnpm test` checks the same from the recorded statuses).
+- No C: glibc 2.39 does not define `__STDC_VERSION_MATH_H__`.
+- Not changed, and older than C23: `math_errhandling` is `MATH_ERREXCEPT`, but `<fenv.h>` cannot define `FE_DIVBYZERO`, `FE_INVALID` and `FE_OVERFLOW`, which 7.12 paragraph 20 then requires, since WebAssembly has no floating-point exceptions ([known limits](README.md#known-limits)).
+
+### tgmath-version — `__STDC_VERSION_TGMATH_H__` (7.27 paragraph 2)
+
+- A, B: the same for `__STDC_VERSION_TGMATH_H__`. The test also checks that `<tgmath.h>` includes `<math.h>` and `<complex.h>` and defines all 106 type-generic macros of 7.27 paragraphs 8 to 11: 17 for real and complex functions, 72 for real functions only, 5 for complex functions only and 12 for the narrowing functions. What each one does is tested by `tgmath-c23`, `tgmath-conj-real` and `tgmath-bit-precise`, and, for the 60 that Clang's header already had, by the comparison described under `tgmath-conj-real`.
+- No C: glibc 2.39 does not define `__STDC_VERSION_TGMATH_H__`, and natively Clang compiles with its own `<tgmath.h>`, which does not either.
 
 ## Fault injection
 
@@ -404,12 +416,38 @@ The `tgmath-bit-precise` unit, planted the same way on 2026-12-13 (J is its `sam
 | complex arguments also become `int`                                  | A, J (67 lines)                                |
 | pointer arguments also become `int`                                  | G (rejected, but no longer by Clang's message) |
 
+The `math-version` and `tgmath-version` units, planted the same way on 2026-12-13 (B is each unit's `test.c`). Five faults remove, from another unit, something that the version macro announces:
+
+| Fault planted                                          | Caught by                                                         |
+| ------------------------------------------------------ | ----------------------------------------------------------------- |
+| `math-version` defines no macro                        | B (`#error`: the test does not build)                             |
+| `__STDC_VERSION_MATH_H__` is `202311`, without the `L` | B (`FAIL __STDC_VERSION_MATH_H__ expands to 202311`)              |
+| it is `(202311L)`, in parentheses                      | B (`FAIL`)                                                        |
+| it is `202312L`                                        | B (`#error`)                                                      |
+| `math-iseqsig` loses its `iseqsig` macro               | B of `math-version` (a comparison macro is missing)               |
+| `math-ieee-bits` loses its `iszero` macro              | B of `math-version` (a classification macro is missing)           |
+| `math-exp-log-pow` loses its `rsqrtl` declaration      | B of `math-version` (`rsqrtl` undeclared)                         |
+| `math-rounding` loses `FP_INT_UPWARD`                  | the overlay build, before any test: its own source uses the macro |
+| `tgmath-version` defines no macro                      | B (`#error`)                                                      |
+| `__STDC_VERSION_TGMATH_H__` is `202311`                | B (`FAIL`)                                                        |
+| `tgmath-c23` loses its `rsqrt` macro                   | B of `tgmath-version` (a type-generic macro is missing)           |
+
+The rule that a version macro needs a complete header, planted in `inventory.ts` on 2026-12-13 (`requiredGaps` and `isVersionMacro`, which `pnpm check` step 4 and `pnpm test` use):
+
+| Fault planted                                        | Caught by                                                                   |
+| ---------------------------------------------------- | --------------------------------------------------------------------------- |
+| `requiredGaps` counts optional items                 | `pnpm test` (2 tests fail)                                                  |
+| `requiredGaps` ignores the header                    | `pnpm test` (2 tests)                                                       |
+| `requiredGaps` counts the version macro itself       | `pnpm test` (1 test)                                                        |
+| `isVersionMacro` misses the trailing underscores     | `pnpm test` (1 test)                                                        |
+| the five Annex F functions no longer marked optional | `pnpm test` (1 test), `pnpm check` (`<math.h> still lacks "totalorder", …`) |
+
 ## What the checks cannot prove
 
 - **`restrict` and other parameter qualifiers.** C ignores them when comparing function types (6.7.6.3), so check A cannot see them, and no program can tell the difference. They were reviewed by hand against the C23 synopses on 2026-12-07 (Clang's view of every declaration: `memccpy`, `strfromd/f/l`, `gmtime_r` and `localtime_r` have them where C23 does). Repeat this review when a declaration changes.
 - **Undefined behaviour is not diagnosed.** `free_sized` with a wrong size, `call_once` called from inside its own function, or an invalid `strfrom*` format are undefined in C23. The module does something safe (releases the block, returns, stores an empty string and returns −1 with `errno` set to `EINVAL`) but cannot detect every misuse.
 - **Unspecified output is not compared.** C23 leaves the digit before the point unspecified for `%a` of subnormal numbers (7.23.6.1): glibc prints `0x0.0000000000001p-1022`, musl `0x1p-1074`. Those cases, and `%a` for `long double` (whose format differs between the two targets), are left out of the cross-check.
-- **Some units have no second library.** Each one's `unit.json` says why in `crossCheckSkipped`. glibc 2.39, the CI runner's C library, lacks the functions of `memset_explicit`, `free_sized`, `memalignment`, `math-pi` and `math-exp-log-pow` (`pnpm accuracy` compares the last two with GNU MPFR instead). The macros of `float-snan` come from the compiler's `<float.h>`, and Clang 18's has none of them. Natively, Clang compiles with its own `<tgmath.h>`, which lacks what `tgmath-c23` and `tgmath-bit-precise` add and has the fault that `tgmath-conj-real` fixes; one-off comparisons with GCC 13 and glibc 2.39's `<tgmath.h>`, where GCC has the macros, are kept with the task's evidence. Add a `crosscheck.c` when the CI runner gains them.
+- **Some units have no second library.** Each one's `unit.json` says why in `crossCheckSkipped`. glibc 2.39, the CI runner's C library, lacks the functions of `memset_explicit`, `free_sized`, `memalignment`, `math-pi` and `math-exp-log-pow` (`pnpm accuracy` compares the last two with GNU MPFR instead). The macros of `float-snan` come from the compiler's `<float.h>`, and Clang 18's has none of them. Natively, Clang compiles with its own `<tgmath.h>`, which lacks what `tgmath-c23` and `tgmath-bit-precise` add and has the fault that `tgmath-conj-real` fixes; one-off comparisons with GCC 13 and glibc 2.39's `<tgmath.h>`, where GCC has the macros, are kept with the task's evidence. Nor does glibc 2.39 define the version macros of `math-version` and `tgmath-version`. Add a `crosscheck.c` when the CI runner gains them.
 - **Single thread.** `call_once` assumes the single-threaded `wasm32-wasip1` target.
 - **Exact standard wording.** The ISO text itself was not available here. Clause numbers come from the N3220 draft's contents; behaviour from the C23 proposals (N3022 for `<stdbit.h>`, N2840 for `call_once`), glibc's manual and FreeBSD's manual pages, which agree with each other.
 - **Clang's format checking.** Clang 21 does not know `%wN` and `%wfN`, so `-Wformat` cannot check them; the tests switch it off around those lines, and B checks the stored and printed types instead. See the README's known limits.

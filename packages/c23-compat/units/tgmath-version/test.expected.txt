@@ -1,0 +1,3 @@
+tgmath-version: __STDC_VERSION_TGMATH_H__ expands to 202311L
+17 + 72 + 5 + 12 = 106 type-generic macros, with <math.h> and <complex.h>
+0 failures

@@ -1,7 +1,7 @@
 // Fast checks that need no compiler: units, inventory and generated headers
 // agree. `pnpm check` runs the toolchain checks.
 import { describe, expect, it } from "vitest";
-import { INVENTORY } from "../inventory.ts";
+import { INVENTORY, isVersionMacro, requiredGaps, type InventoryItem } from "../inventory.ts";
 import { identifiersIn, isReserved } from "../scripts/names.ts";
 import { overlayHeaders } from "../scripts/overlay.ts";
 import { expandBraces, loadUnits, type Unit } from "../scripts/units.ts";
@@ -47,6 +47,29 @@ describe("inventory", () => {
     );
     expect(unplanned.map((item) => item.id)).toEqual([]);
   });
+
+  it("finds what a header still lacks, leaving out its version macro and optional items", () => {
+    const item = (id: string, header: string, note?: string): InventoryItem => ({
+      id,
+      header,
+      clause: "7.0",
+      probe: { kind: "header" },
+      upstream: "missing",
+      ...(note === undefined ? {} : { note }),
+    });
+    const version = item("__STDC_VERSION_X_H__", "x.h");
+    const inventory = [
+      version,
+      item("f", "x.h"),
+      item("g", "x.h", "Optional in C23."),
+      item("h", "y.h"),
+    ];
+    expect(isVersionMacro(version)).toBe(true);
+    expect(isVersionMacro(item("__STDC_ENDIAN_LITTLE__", "stdbit.h"))).toBe(false);
+    expect(requiredGaps(inventory, "x.h", new Set()).map((gap) => gap.id)).toEqual(["f"]);
+    expect(requiredGaps(inventory, "x.h", new Set(["f"]))).toEqual([]);
+    expect(requiredGaps(inventory, "y.h", new Set(["f"])).map((gap) => gap.id)).toEqual(["h"]);
+  });
 });
 
 describe("units", () => {
@@ -57,6 +80,25 @@ describe("units", () => {
         expect(items.get(id)?.upstream, `${unit.id}: ${id}`).toMatch(/^(missing|hidden|unlinked)$/);
         expect(seen.has(id), `${id} provided twice`).toBe(false);
         seen.add(id);
+      }
+    }
+  });
+
+  it("define a header's version macro only when the header has everything C23 requires", () => {
+    // `pnpm check` verifies the same with the probes' results.
+    const provided = new Set([
+      ...INVENTORY.filter((item) => item.upstream === "provided").map((item) => item.id),
+      ...units.flatMap((unit) => unit.provides),
+    ]);
+    for (const unit of units) {
+      for (const id of unit.provides) {
+        const item = items.get(id);
+        if (item === undefined || !isVersionMacro(item)) continue;
+        const gaps = requiredGaps(INVENTORY, item.header, provided);
+        expect(
+          gaps.map((gap) => gap.id),
+          `${unit.id}: ${id}`,
+        ).toEqual([]);
       }
     }
   });

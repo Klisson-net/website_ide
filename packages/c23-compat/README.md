@@ -12,7 +12,7 @@ It is an **overlay**: extra headers and a small static library that sit beside t
 
 ## What it provides
 
-[INVENTORY.md](INVENTORY.md) lists all 144 C23 library items this module tracks, with each one's status in the pinned C library, with the overlay, and the unit or planned task that covers it. Summary for `@yowasp/clang` 21.1.4-3 (wasi-libc `93bd1f60`):
+[INVENTORY.md](INVENTORY.md) lists all 145 C23 library items this module tracks, with each one's status in the pinned C library, with the overlay, and the unit or planned task that covers it. Summary for `@yowasp/clang` 21.1.4-3 (wasi-libc `93bd1f60`):
 
 | Unit                                             | Adds                                                                                                                                                             | Kind                         |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
@@ -40,6 +40,7 @@ It is an **overlay**: extra headers and a small static library that sit beside t
 | [`math-iseqsig`](units/math-iseqsig)             | `iseqsig` in `<math.h>`: the equality comparison for which a NaN argument is a domain error                                                                      | New macro                    |
 | [`tgmath-c23`](units/tgmath-c23)                 | the type-generic macros of `<tgmath.h>` for the functions C23 adds to `<math.h>`, 46 from `acospi` to `dsqrt`                                                    | Macros only                  |
 | [`tgmath-conj-real`](units/tgmath-conj-real)     | `conj` in `<tgmath.h>` with a real argument: the complex conjugate, whose imaginary part is −0, as the `conj` function gives                                     | Changed macros               |
+| [`tgmath-bit-precise`](units/tgmath-bit-precise) | bit-precise integer arguments, `_BitInt(N)`, for the 60 type-generic macros that `<tgmath.h>` had before C23, such as `sin` and `pow`                            | Changed macros               |
 
 "Declarations only" means the C library already contains the function but declares it only for POSIX or GNU programs, so a strict `-std=c23` program cannot call it. "Changed macros" means the unit changes what macros of the C library's own header do, where C23 requires it, and nothing else.
 
@@ -220,7 +221,7 @@ When the last unit is gone, or the runtime no longer needs any of it:
 3. for a project whose standard is in `standards` (today `c23` and `c2y`), places `c23-compat/` in the compiler's working directory, adds `compileFlags` to every compile step and adds `linkInputs` after the program's object files on the link step;
 4. for every other standard, adds nothing.
 
-The overlay is 39 files, 266 KB uncompressed (the archive is 212 KB).
+The overlay is 40 files, 268 KB uncompressed (the archive is 212 KB).
 
 ## Known limits
 

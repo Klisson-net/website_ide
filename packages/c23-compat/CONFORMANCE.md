@@ -185,6 +185,13 @@ The power functions `compoundn`, `pown`, `powr`, `rootn` and `rsqrt` share the u
 - No C: natively, Clang compiles with its own `<tgmath.h>`, which has the same fault. GCC 13 with glibc 2.39's `<tgmath.h>` gives −0, as this unit does (a one-off check, kept with the task's evidence).
 - Found while developing: before anything in Clang's `<tgmath.h>` was changed, each of the 60 type-generic macros it had before C23 was compared with the function C23 says it calls, for every standard argument type, on special and ordinary values (12 639 calls, bit for bit; the program is kept with the task's evidence). `conj` of a real argument is the only difference. llvm-project fixed it after Clang 22 (`main`, checked 2026-12-13).
 
+### tgmath-bit-precise — bit-precise integer arguments for the type-generic macros of C17 (7.27, 6.2.5)
+
+- A: for each of the 60 macros that `<tgmath.h>` had before C23, an argument of bit-precise type, from `_BitInt(2)` and `unsigned _BitInt(1)` to `unsigned _BitInt(128)`, the widest this target has, gives the result type of the `double` function, as an integer type must (7.27 paragraph 7). With two or three generic parameters it combines with the others by the usual arithmetic conversions: `pow(b, 1.0f)` is a `double`, `pow(b, 1.0L)` a `long double`, and `pow(b, z)` for a `_Complex float` z calls `cpow`.
+- B: 310 calls with arguments of six bit-precise types, signed and unsigned, give bit for bit what the same value converted to `double` gives; each argument is evaluated once, and calls in mixed types build with `-Wconversion`, `-Wdouble-promotion` and `-Wfloat-conversion` as errors. G: a pointer argument is still rejected, with the message of Clang's own `<tgmath.h>`. J: `same-standard-types.c` prints the same 592 lines with and without the overlay: for every other argument type (the standard floating, complex and integer types, `bool`, `char`, an enumeration with a fixed underlying type, and Clang's `__fp16`), each macro still selects the function Clang selects. It leaves out `conj` with a real argument, which `tgmath-conj-real` changes.
+- No C: natively, Clang's `<tgmath.h>` has the same gap, and GCC 13 has no bit-precise types.
+- Found while developing: Clang's `<tgmath.h>` chooses the type for these macros with an overloaded function, `__tg_promote`, which has no overload for the bit-precise types, so `sin(b)` failed with "call to '__tg_promote' is ambiguous" (llvm-project `main` is the same on 2026-12-13). The unit hands `__tg_promote` an `int` for a bit-precise argument only, rather than replacing its selection with a `_Generic` one, which would also have changed other types, such as `__fp16` from `float` to `double`. Also, the C library's `CMPLX`, `CMPLXF` and `CMPLXL` do not compile with `-pedantic-errors`, in C11 and later: musl defines them, for Clang, with a complex initializer that Clang reports as an extension (`-Wcomplex-component-init`). The test writes its complex values with `I` instead.
+
 ## Fault injection
 
 To check that the checks catch real mistakes, each fault below was planted in a clean tree, the relevant checks were run, and the file was restored (2026-12-07).
@@ -383,6 +390,19 @@ The `tgmath-conj-real` unit, planted the same way on 2026-12-13 (J is its `same-
 | the argument evaluated twice                                    | B (69 failures), J  |
 | a complex argument loses its imaginary part                     | B (130 failures), J |
 | the argument keeps its own type, so the faulty overload is used | B (44 failures)     |
+
+The `tgmath-bit-precise` unit, planted the same way on 2026-12-13 (J is its `same-standard-types.c`):
+
+| Fault planted                                                        | Caught by                                      |
+| -------------------------------------------------------------------- | ---------------------------------------------- |
+| no fix, so Clang's own `__tg_promote`                                | A (the build fails: the call is ambiguous)     |
+| compared with the class of `int`, so bit-precise arguments unchanged | A (ambiguous)                                  |
+| a bit-precise argument counts as a `float`                           | A (`static_assert`)                            |
+| a bit-precise argument counts as a `long double`                     | A                                              |
+| the two branches swapped                                             | A, G (another message), J (232 lines differ)   |
+| real floating arguments also become `int`                            | A, J (167 lines)                               |
+| complex arguments also become `int`                                  | A, J (67 lines)                                |
+| pointer arguments also become `int`                                  | G (rejected, but no longer by Clang's message) |
 
 ## What the checks cannot prove
 

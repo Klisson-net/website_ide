@@ -1,0 +1,6 @@
+tgmath-bit-precise: 310 calls give what the same value converted to double gives
+sin(s40) = -0x1.50608c26d0a08p-1, pow(u128, 0.5f) = 0x1p+64, cbrt(s128) = -0x1p+42
+sin(u128) + atan2(s128, 1.0f) + fma(u70, s2, u1) + carg(s40) = -0x1.e847c744f4f1p+20
+lrint(s40) = -7, pow(s40, 2.0L) = 0x1.88p+5, pow(s40, 1.0f + 1.0f * I) = 0x1.c5f424753b059p-4-0x1.2037fb0cd891ep-2i
+evaluations: 13 for 13 arguments (0x1.9c0f1015e218p+0)
+0 failures

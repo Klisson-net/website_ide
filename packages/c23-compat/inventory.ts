@@ -668,6 +668,19 @@ export const INVENTORY: readonly InventoryItem[] = [
     plan: "REL-01c",
   },
   {
+    id: "bit-precise integer arguments to the type-generic macros",
+    header: "tgmath.h",
+    clause: "7.27",
+    // C23 counts _BitInt(N) among the integer types (6.2.5), which a
+    // type-generic macro treats as double (7.27 paragraph 7).
+    probe: {
+      kind: "compiles",
+      code: "_BitInt(40) b = 2; unsigned _BitInt(70) u = 3; double r = sin(b) + pow(u, b) + fma(b, u, b) + carg(u); (void)r;",
+    },
+    upstream: "missing",
+    plan: "REL-01c",
+  },
+  {
     id: "conj of a real argument",
     header: "tgmath.h",
     clause: "7.27",

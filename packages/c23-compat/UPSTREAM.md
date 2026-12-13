@@ -14,7 +14,7 @@ A unit can be removed only when the compiler the IDE ships provides the function
 4. **`@yowasp/clang`** ships a release built on it ([npm](https://www.npmjs.com/package/@yowasp/clang)).
 5. This repository upgrades its pinned `@yowasp/clang`, and `pnpm check` reports which units the C library now covers ([README](README.md#when-the-toolchain-is-upgraded)).
 
-`<tgmath.h>` is Clang's own header, not musl's, so for units `tgmath-c23` and `tgmath-conj-real` the chain starts at llvm-project (`clang/lib/Headers/tgmath.h`), whose release then reaches wasi-sdk and `@yowasp/clang`.
+`<tgmath.h>` is Clang's own header, not musl's, so for units `tgmath-c23`, `tgmath-conj-real` and `tgmath-bit-precise` the chain starts at llvm-project (`clang/lib/Headers/tgmath.h`), whose release then reaches wasi-sdk and `@yowasp/clang`.
 
 ## Upstream status by unit
 
@@ -40,6 +40,7 @@ As of check 1 (2026-12-07); the four REL-01b units were added on 2026-12-09, and
 | `math-exp-log-pow`, `math-iseqsig`                                                          | none found, the same check                                                                                                                                                                                                        | —                 |
 | `tgmath-c23`                                                                                | none needed in musl: Clang's `<tgmath.h>` has none of the C23 macros (llvm-project `main` checked 2026-12-10)                                                                                                                     | —                 |
 | `tgmath-conj-real`                                                                          | none needed: llvm-project `main` already has the fix, after Clang 22 (`__tg_conj` of a real argument calls `conj`; checked 2026-12-13)                                                                                            | fixed in `main`   |
+| `tgmath-bit-precise`                                                                        | none found: llvm-project `main`'s `<tgmath.h>` still has no `__tg_promote` overload for bit-precise types (checked 2026-12-13)                                                                                                    | —                 |
 
 Gustedt keeps the whole series on the `c23-v11` branch of his musl fork (forge.icube.unistra.fr/icps/musl). For the planned tasks: no musl patch was found for the new `<math.h>` functions (REL-01c).
 

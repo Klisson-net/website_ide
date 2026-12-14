@@ -1,0 +1,4 @@
+answer() = 42
+add(2, 3) = 5
+callback() = 42
+answer has the type int (void): yes

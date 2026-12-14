@@ -135,6 +135,29 @@ pre {
   border-inline-start: 3px solid light-dark(#a3300b, #ff9b7a);
 }
 
+/*
+ * A warning about the run (WEB-09: the temporary folder is full). Its title
+ * starts with "Warning", so colour and the thick edge are not the only cue.
+ */
+.warning {
+  margin-block: 0.75rem;
+  padding-block: 0.5rem;
+  padding-inline: 0.9rem;
+  border: 1px solid light-dark(#b45309, #f5b041);
+  border-inline-start-width: 6px;
+  border-radius: 4px;
+  background: light-dark(#fff7e6, #2f2205);
+}
+
+.warning h2 {
+  margin-block: 0 0.25rem;
+  font-size: 1rem;
+}
+
+.warning p {
+  margin-block: 0.25rem 0;
+}
+
 /* The files the program left (WEB-09): paths in the code font, as they are typed in C. */
 .files {
   margin-block: 0.4rem 0;

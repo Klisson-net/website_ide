@@ -9,7 +9,10 @@ import {
   cutNotices,
   downloadProgress,
   durationText,
-  fileLimitNotice,
+  FILES_SHOWN,
+  folderFullText,
+  FOLDER_FULL_TITLE,
+  moreFilesText,
   memoryText,
   outputBlocks,
   type OutputSegment,
@@ -524,14 +527,34 @@ describe("capabilities and files (WEB-09)", () => {
     );
   });
 
-  it("says which file limit the program reached and what failed", () => {
+  it("warns that the temporary folder is full, says which limit and what failed, and asks to hear about it", () => {
     const limits = { files: 64 * 1024 * 1024, fileCount: 10_000 };
+    const advice =
+      "If the program did not check for these errors, its results may be wrong. If an exercise needs more room, please tell us, so that the limit can be raised.";
 
-    expect(fileLimitNotice("files", limits)).toBe(
-      "The program's files reached their 64 MiB limit: writes past it failed with “No space left on device” (ENOSPC).",
+    expect(FOLDER_FULL_TITLE).toBe("Warning: the program's temporary folder is full");
+    expect(folderFullText("files", limits)).toEqual([
+      "The program's files reached 64 MiB, the most its temporary folder can hold. Writes past it failed with “No space left on device” (ENOSPC), so a file may be cut short.",
+      advice,
+    ]);
+    expect(folderFullText("fileCount", limits)).toEqual([
+      "The program's folder reached 10,000 files and folders, the most it can hold. Creating more failed with “No space left on device” (ENOSPC), so a file may be missing.",
+      advice,
+    ]);
+  });
+
+  it("lists at most 100 files and counts the rest", () => {
+    expect(FILES_SHOWN).toBe(100);
+    expect(moreFilesText(1)).toBe("and 1 more, not listed");
+    expect(moreFilesText(9_900)).toBe("and 9,900 more, not listed");
+  });
+
+  it("words the warning with the run's own limits", () => {
+    expect(folderFullText("files", { files: 1024 * 1024, fileCount: 1 })[0]).toContain(
+      "reached 1 MiB,",
     );
-    expect(fileLimitNotice("fileCount", limits)).toBe(
-      "The program's folder reached its limit of 10,000 files and folders: creating more failed with “No space left on device” (ENOSPC).",
+    expect(folderFullText("fileCount", { files: 0, fileCount: 100_000 })[0]).toContain(
+      "reached 100,000 files and folders,",
     );
   });
 });

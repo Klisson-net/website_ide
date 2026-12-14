@@ -10,8 +10,11 @@ import { OutputView } from "./OutputView";
 import {
   cutNotices,
   downloadProgress,
-  fileLimitNotice,
+  folderFullText,
+  moreFilesText,
+  FOLDER_FULL_TITLE,
   FILES_HINT,
+  FILES_SHOWN,
   FILES_TITLE,
   OutputText,
   progressText,
@@ -183,6 +186,15 @@ export function Workspace() {
       <p className="status" role="status">
         {statusText(view)}
       </p>
+      {fileLimit !== null && (
+        // A warning of its own, not a line under the output: the output may look right.
+        <section className="warning" role="alert" aria-labelledby="folder-full-title">
+          <h2 id="folder-full-title">{FOLDER_FULL_TITLE}</h2>
+          {folderFullText(fileLimit, DEFAULT_RUN_LIMITS).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </section>
+      )}
       {download !== null && (
         <p className="download">
           <progress
@@ -228,9 +240,6 @@ export function Workspace() {
             {notice}
           </p>
         ))}
-        {fileLimit !== null && (
-          <p className="cut">{fileLimitNotice(fileLimit, DEFAULT_RUN_LIMITS)}</p>
-        )}
         {outcome?.kind === "exited" && <p className="exit">Exit code {String(outcome.exitCode)}</p>}
       </section>
 
@@ -239,12 +248,15 @@ export function Workspace() {
           <h2 id="files-title">{FILES_TITLE}</h2>
           <p className="hint">{FILES_HINT}</p>
           <ul className="files">
-            {files.map((file) => (
+            {files.slice(0, FILES_SHOWN).map((file) => (
               <li key={file.path}>
                 <bdi className="path">{file.path}</bdi> <span>({sizeText(file.data.length)})</span>
               </li>
             ))}
           </ul>
+          {files.length > FILES_SHOWN && (
+            <p className="hint">{moreFilesText(files.length - FILES_SHOWN)}</p>
+          )}
         </section>
       )}
     </>

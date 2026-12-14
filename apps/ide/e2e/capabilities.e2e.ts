@@ -4,8 +4,9 @@
  * leave it fail, and a program that imports anything beyond the granted WASI
  * functions is refused before it starts.
  *
- * Also: the page lists the files the program left, says when the program
- * reached its file limit, and the next run works after a refusal.
+ * Also: the page lists the files the program left, shows a warning of its
+ * own when the program's temporary folder is full, and the next run works
+ * after a refusal.
  *
  * The tests run against the production build, with its Content Security Policy.
  */
@@ -101,6 +102,26 @@ int main(void) {
 }
 `;
 
+/** Creates empty files until one cannot be created, and says why. */
+const MANY_FILES = `#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char name[32];
+    int made = 0;
+    for (;;) {
+        snprintf(name, sizeof name, "f%d", made);
+        FILE *file = fopen(name, "w");
+        if (file == NULL) break;
+        fclose(file);
+        made++;
+    }
+    printf("made %d files, then: %s\\n", made, strerror(errno));
+    return 0;
+}
+`;
+
 const HELLO = `#include <stdio.h>
 
 int main(void) {
@@ -110,6 +131,9 @@ int main(void) {
 `;
 
 const files = (page: Page) => page.locator("ul.files li");
+const warning = (page: Page) => page.getByRole("alert");
+const ADVICE =
+  "If the program did not check for these errors, its results may be wrong. If an exercise needs more room, please tell us, so that the limit can be raised.";
 
 test("a program works in a folder of its own and cannot leave it", async ({ page }) => {
   const { errors } = await openIde(page);
@@ -177,8 +201,9 @@ test("a program that imports a function from JavaScript is refused before it sta
   expect(errors).toEqual([]);
 });
 
-test("a program that fills its folder gets ENOSPC and the page says so", async ({ page }) => {
+test("a program that fills its folder gets ENOSPC and a warning of its own", async ({ page }) => {
   const { errors } = await openIde(page);
+  await expect(warning(page)).toHaveCount(0);
 
   await run(page, FILL_THE_FOLDER);
   await expect(status(page)).toHaveText(FINISHED, FIRST_RUN);
@@ -190,9 +215,45 @@ test("a program that fills its folder gets ENOSPC and the page says so", async (
       text: `wrote ${String(limit)} bytes, then: No space left on device\n`,
     },
   ]);
-  await expect(page.locator("p.cut")).toHaveText([
-    "The program's files reached their 64 MiB limit: writes past it failed with “No space left on device” (ENOSPC).",
+  await expect(warning(page)).toHaveAccessibleName(
+    "Warning: the program's temporary folder is full",
+  );
+  await expect(warning(page).locator("p")).toHaveText([
+    "The program's files reached 64 MiB, the most its temporary folder can hold. Writes past it failed with “No space left on device” (ENOSPC), so a file may be cut short.",
+    ADVICE,
   ]);
   await expect(files(page)).toHaveText(["big.bin (67.1 MB)"]);
+
+  // The warning belongs to that run: the next one starts without it.
+  await run(page, HELLO);
+  await expect(status(page)).toHaveText(FINISHED, LATER_RUN);
+  await expect(warning(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("a program that makes too many files gets ENOSPC and the warning says so", async ({
+  page,
+}) => {
+  const { errors } = await openIde(page);
+
+  await run(page, MANY_FILES);
+  await expect(status(page)).toHaveText(FINISHED, FIRST_RUN);
+
+  // The folder itself does not count: only what is in it.
+  const made = DEFAULT_RUN_LIMITS.fileCount;
+  expect(await text(output(page))).toBe(
+    `made ${String(made)} files, then: No space left on device\n`,
+  );
+  await expect(warning(page)).toHaveAccessibleName(
+    "Warning: the program's temporary folder is full",
+  );
+  await expect(warning(page).locator("p")).toHaveText([
+    "The program's folder reached 10,000 files and folders, the most it can hold. Creating more failed with “No space left on device” (ENOSPC), so a file may be missing.",
+    ADVICE,
+  ]);
+  // The page lists the first 100 and counts the rest.
+  await expect(files(page)).toHaveCount(100);
+  await expect(files(page).first()).toHaveText("f0 (0 bytes)");
+  await expect(page.getByText("and 9,900 more, not listed")).toBeVisible();
   expect(errors).toEqual([]);
 });

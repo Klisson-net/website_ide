@@ -170,21 +170,44 @@ export function refusedText(imports: readonly RefusedImport[]): string {
 
 const count = new Intl.NumberFormat(LOCALE);
 
+/** The title of the warning shown when the program's temporary folder is full (WEB-09). */
+export const FOLDER_FULL_TITLE = "Warning: the program's temporary folder is full";
+
 /**
- * What happened when the program reached a file limit (WEB-09): the writes
- * or creations past it failed with ENOSPC, which the program may not have
- * checked.
+ * The warning shown when the program reached a file limit (WEB-09), in
+ * whole sentences: what was full, what failed (ENOSPC, which the program
+ * may not have checked), and what to do. The warning has its own place on
+ * the page, so a learner sees it even when the output looks right, and the
+ * last sentence asks to hear about it: if it happens often, the limit is
+ * raised.
  */
-export function fileLimitNotice(limit: FileLimitName, limits: FileLimits): string {
-  return limit === "files"
-    ? `The program's files reached their ${memoryText(limits.files)} limit: writes past it failed with “No space left on device” (ENOSPC).`
-    : `The program's folder reached its limit of ${count.format(limits.fileCount)} files and folders: creating more failed with “No space left on device” (ENOSPC).`;
+export function folderFullText(limit: FileLimitName, limits: FileLimits): readonly string[] {
+  const what =
+    limit === "files"
+      ? `The program's files reached ${memoryText(limits.files)}, the most its temporary folder can hold. Writes past it failed with “No space left on device” (ENOSPC), so a file may be cut short.`
+      : `The program's folder reached ${count.format(limits.fileCount)} files and folders, the most it can hold. Creating more failed with “No space left on device” (ENOSPC), so a file may be missing.`;
+  return [
+    what,
+    "If the program did not check for these errors, its results may be wrong. If an exercise needs more room, please tell us, so that the limit can be raised.",
+  ];
 }
 
 /** The heading and the sentence above the list of files the program left. */
 export const FILES_TITLE = "Files in the program's folder";
 export const FILES_HINT =
   "What the program's folder held when it ended. It is made for each run and thrown away after it.";
+
+/**
+ * How many of the program's files the page lists. A program can leave up to
+ * 10,000 files (more with other limits); listing them all would make the page
+ * hundreds of screens long, so the rest are counted instead.
+ */
+export const FILES_SHOWN = 100;
+
+/** The line under a cut list of files: how many were not listed. */
+export function moreFilesText(hidden: number): string {
+  return `and ${count.format(hidden)} more, not listed`;
+}
 
 /** What was stopped. The source is never touched, so the page only says how to go on. */
 function stoppedText(during: Extract<RunOutcome, { kind: "stopped" }>["during"]): string {

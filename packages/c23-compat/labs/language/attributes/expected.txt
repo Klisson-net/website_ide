@@ -1,0 +1,7 @@
+__has_c_attribute(deprecated): yes
+__has_c_attribute(fallthrough): yes
+__has_c_attribute(maybe_unused): yes
+__has_c_attribute(nodiscard): yes
+__has_c_attribute(noreturn): yes
+__has_c_attribute(no_such_attribute): 0
+parse_digit('7') = 7

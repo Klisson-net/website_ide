@@ -1,0 +1,3 @@
+administrator: configure edit view
+editor: edit view
+viewer: view

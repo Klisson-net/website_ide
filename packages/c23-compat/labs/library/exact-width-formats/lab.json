@@ -1,0 +1,4 @@
+{
+  "title": "printf and scanf %wN and %wfN: formats for the integer types of <stdint.h>",
+  "library": ["printf %wN", "printf %wfN", "scanf %wN and %wfN"]
+}

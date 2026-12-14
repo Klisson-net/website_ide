@@ -1,0 +1,5 @@
+11 in binary: 1011, on 8 digits: 00001011, with the prefix: 0b1011
+0 with the prefix: 0
+0xA5: 10100101, 0xBEEF: 1011111011101111
+with %#B: 0B1011
+from swprintf: 0b00001011

@@ -1,0 +1,4 @@
+{
+  "title": "scanf %b and %i: read integers written in binary, with the SCNb macros and wide input",
+  "library": ["scanf %b", "scanf %i reads 0b", "SCNb macros", "wscanf %b"]
+}

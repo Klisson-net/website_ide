@@ -1,0 +1,4 @@
+{
+  "title": "printf %b: print integers in binary, with the PRIb macros and wide output",
+  "library": ["printf %b", "printf %B", "PRIb and PRIB macros", "wprintf %b"]
+}

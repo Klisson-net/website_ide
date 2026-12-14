@@ -1,0 +1,4 @@
+{
+  "title": "__VA_OPT__: variadic macros called with or without arguments",
+  "language": ["va-opt"]
+}

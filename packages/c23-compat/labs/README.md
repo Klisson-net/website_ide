@@ -40,7 +40,7 @@ wasmtime nullptr.wasm
 
 Add the `linkFlags` of the lab's `lab.json`, if it has any, at the end. The overlay is checked against the C library of the pinned toolchain (wasi-libc `93bd1f60`, in `@yowasp/clang` 21.1.4-3), so use that sysroot or run `pnpm check` with yours first.
 
-The language labs need no overlay: any C23 compiler and C library build them, such as `gcc -std=c23`. A library lab needs a C library that has the functions it shows.
+The language labs need no overlay: a C23 compiler and its C library build them, such as Clang 21 on Linux. GCC 14 builds all but two: it lacks `#embed`, which GCC 15 adds, and gives `__STDC_VERSION__` its draft value, 202000. A library lab needs a C library that has the functions it shows.
 
 ## What the labs cover
 

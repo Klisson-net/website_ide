@@ -1,0 +1,7 @@
+message: Hello from message.txt
+message.txt has 23 bytes
+limit(5): Hello
+if_empty(42): 1 element, 42
+message.txt: found
+empty.bin: empty
+missing.bin: not found

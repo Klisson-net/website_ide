@@ -1,0 +1,4 @@
+{
+  "title": "#warning: a message that does not stop the build",
+  "language": ["warning-directive"]
+}

@@ -1,0 +1,3 @@
+[log] starting
+[log] 3 files, 2 folders
+HAS_ARGUMENTS() = 0, HAS_ARGUMENTS(a, b) = 1

@@ -1,0 +1,7 @@
+sinpi(0.5f) = 1, a float
+exp10(2) = 100, a double
+roundeven(2.5L) = 2, a long double
+fmaximum(1.0f, 2.0) = 2, a double
+fadd(1.0L, 2.0L) = 3, a float; dsqrt(4.0L) = 2, a double
+sqrt(2^38 as an unsigned _BitInt(40)) = 524288, a double
+conj(2.0) = 2 - 0i, a double _Complex

@@ -1,0 +1,8 @@
+{
+  "title": "<tgmath.h> in C23: type-generic macros for the new functions, _BitInt arguments, conj of a real",
+  "library": [
+    "type-generic macros for the C23 <math.h> functions",
+    "bit-precise integer arguments to the type-generic macros",
+    "conj of a real argument"
+  ]
+}

@@ -1,0 +1,6 @@
+INT_MAX + 1 in an int: overflow yes, result is INT_MIN: yes
+200 + 100 in a uint8_t: overflow yes, result 44
+0u - 1 in an int: overflow no, result -1
+plain (SIZE_MAX / 4 + 2) * 4: 4
+allocate_array(SIZE_MAX / 4 + 2, 4): null pointer
+allocate_array(1000, 4): memory

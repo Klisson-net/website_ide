@@ -1,0 +1,5 @@
+<stdbit.h>     has all of C23
+<stdckdint.h>  has all of C23
+<math.h>       has all of C23
+<tgmath.h>     has all of C23
+sine of half a turn: 1

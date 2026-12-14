@@ -1,0 +1,9 @@
+{
+  "title": "__STDC_VERSION_MATH_H__ and the other header versions: test whether a header is complete",
+  "library": [
+    "__STDC_VERSION_STDBIT_H__",
+    "__STDC_VERSION_STDCKDINT_H__",
+    "__STDC_VERSION_MATH_H__",
+    "__STDC_VERSION_TGMATH_H__"
+  ]
+}

@@ -39,7 +39,18 @@ clang --target=wasm32-wasip1 --sysroot=/path/to/wasi-sysroot \
 wasmtime nullptr.wasm
 ```
 
-Add the `linkFlags` of the lab's `lab.json`, if it has any, at the end. The overlay is checked against the C library of the pinned toolchain (wasi-libc `93bd1f60`, in `@yowasp/clang` 21.1.4-3), so use that sysroot or run `pnpm check` with yours first.
+Add the `linkFlags` of the lab's `lab.json`, if it has any, at the end. Clang also needs its runtime library for WebAssembly, `libclang_rt.builtins` (on Debian and Ubuntu, the `libclang-rt-21-dev-wasm32` package for Clang 21).
+
+The overlay is checked against the C library of the pinned toolchain (wasi-libc `93bd1f60`, in `@yowasp/clang` 21.1.4-3), so use that sysroot or run `pnpm check` with yours first. The `@yowasp/clang` package holds that C library in `gen/llvm-resources.tar`. Make a sysroot of its two `wasm32-wasip1` folders only: the archive's `include` folder also holds the pinned Clang's own headers, such as `stdatomic.h` and `stdckdint.h`, which would hide those of your Clang.
+
+```sh
+mkdir -p /tmp/yowasp /tmp/wasi-sysroot/include /tmp/wasi-sysroot/lib
+tar -xf node_modules/@yowasp/clang/gen/llvm-resources.tar -C /tmp/yowasp
+cp -r /tmp/yowasp/include/wasm32-wasip1 /tmp/wasi-sysroot/include/
+cp -r /tmp/yowasp/lib/wasm32-wasip1 /tmp/wasi-sysroot/lib/
+```
+
+Built this way with Clang 21.1.8 and run with Wasmtime 51, every lab prints its expected output and every `fail-*.c` is refused with its message, as with `pnpm labs`.
 
 The language labs need no overlay: a C23 compiler and its C library build them, such as Clang 21 on Linux. GCC 14 builds all but two: it lacks `#embed`, which GCC 15 adds, and gives `__STDC_VERSION__` its draft value, 202000. A library lab needs a C library that has the functions it shows.
 

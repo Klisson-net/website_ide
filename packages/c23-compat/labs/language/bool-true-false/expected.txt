@@ -1,0 +1,5 @@
+true has type bool, false has type bool
+true + true = 2, and its type is int
+(bool)0.5 = true, (bool)-3 = true, (bool)0.0 = false
+#if true: this line is compiled
+#if !false: so is this one

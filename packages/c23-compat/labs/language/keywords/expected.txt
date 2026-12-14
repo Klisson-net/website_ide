@@ -1,0 +1,5 @@
+is_even(4) = true, is_even(7) = false
+alignof(struct sample) = 8
+calls in this thread: 2
+bool and _Bool are the same type: yes
+alignof and _Alignof agree: yes

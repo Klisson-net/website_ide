@@ -1,0 +1,6 @@
+u8"é€😀": C3 A9 E2 82 AC F0 9F 98 80
+u"é€😀":  00E9 20AC D83D DE00
+U"é€😀":  000000E9 000020AC 0001F600
+u8"x"[0] has type unsigned char
+__STDC_UTF_16__ = 1, __STDC_UTF_32__ = 1
+sizeof(u8"abc" "def") = 7

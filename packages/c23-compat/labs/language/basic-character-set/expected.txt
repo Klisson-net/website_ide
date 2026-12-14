@@ -1,0 +1,4 @@
+ada@example.org $5 `main`
+each is one byte: yes
+domain: example.org
+code span: main

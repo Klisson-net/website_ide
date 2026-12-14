@@ -1,0 +1,5 @@
+world_population = 8100000000
+orange = 0xFF8000: red 255, green 128, blue 0
+0b1111'0000 = 240, 0'777 = 511
+avogadro = 6.02214076e+23
+#if 1'000 > 999: true

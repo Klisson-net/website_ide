@@ -1,0 +1,6 @@
+0b1010 = 10
+0B1111'0000 = 240 = 0xF0
+read and write: 00000011
+add run:        00000111
+remove write:   00000001
+0b101u has type unsigned int

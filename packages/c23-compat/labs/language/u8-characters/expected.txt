@@ -1,0 +1,4 @@
+u8'A' = 65, u8'0' = 48, u8'/' = 47
+u8'A' has type unsigned char, 'A' has type int
+separators: 2
+characters: 21, bytes: 24

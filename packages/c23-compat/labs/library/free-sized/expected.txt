@@ -1,0 +1,2 @@
+10 squares in room for 16, sum 385
+block of 256 bytes, last byte 255

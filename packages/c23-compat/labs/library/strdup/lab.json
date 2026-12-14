@@ -1,0 +1,4 @@
+{
+  "title": "strdup and strndup: copy a string, or its first characters, into new memory",
+  "library": ["strdup", "strndup"]
+}

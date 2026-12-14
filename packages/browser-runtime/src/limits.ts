@@ -1,7 +1,8 @@
 /**
  * The limits of a run (WEB-08): how long the build and the program may take,
  * how much memory the program may use and how much output it may write, on
- * top of WEB-07's stream limits (streams.ts).
+ * top of WEB-07's stream limits (streams.ts) and WEB-09's limits on the
+ * program's files (virtual-files.ts).
  *
  * Every limit is enforced from outside the code it limits, which neither the
  * learner's program nor clang can change or get around:
@@ -16,11 +17,15 @@
  * - **Output.** The runner counts every byte written to standard output and
  *   standard error, and the write that would go past the limit stops the
  *   program (streams.ts).
+ * - **Files.** The program's directory lives in the runner, which counts the
+ *   bytes and entries in it: a write or creation past a file limit fails
+ *   with ENOSPC, and the program goes on (file-system.ts).
  *
  * These are this package's own types until CORE-05 defines the shared run
  * contract.
  */
 import { DEFAULT_STREAM_LIMITS, MAX_STREAM_LIMIT, type StreamLimits } from "./streams.ts";
+import type { FileLimits } from "./virtual-files.ts";
 
 /** The size of a WebAssembly memory page: 64 KiB. Memory grows and is limited in whole pages. */
 export const WASM_PAGE = 64 * 1024;
@@ -28,7 +33,7 @@ export const WASM_PAGE = 64 * 1024;
 const MIB = 1024 * 1024;
 
 /** The limits of one run. Sizes are in bytes, times in milliseconds. */
-export interface RunLimits extends StreamLimits {
+export interface RunLimits extends StreamLimits, FileLimits {
   /**
    * The longest clang may take to compile and link main.c, counted from the
    * start of the "compiling" stage. Loading and starting the toolchain do
@@ -76,6 +81,13 @@ export interface RunLimits extends StreamLimits {
  *   only its first 1 MiB anyway, so this limit decides only when a program
  *   that prints too much is stopped. One that prints for ever reaches it in
  *   a few seconds, well before its time limit.
+ * - 64 MiB of files: room for the data files of an exercise and for what a
+ *   program writes, such as a picture of a few megapixels, while the runner,
+ *   which holds them outside the program's memory, keeps well under the
+ *   memory limit. A program writing in a loop fills it in a fraction of a
+ *   second, and its next write fails.
+ * - 10,000 files and folders: far more than an exercise uses, few enough
+ *   that a program creating files in a loop costs the runner little.
  */
 export const DEFAULT_RUN_LIMITS: RunLimits = Object.freeze({
   ...DEFAULT_STREAM_LIMITS,
@@ -83,6 +95,8 @@ export const DEFAULT_RUN_LIMITS: RunLimits = Object.freeze({
   runTime: 30_000,
   memory: 512 * MIB,
   output: 50_000_000,
+  files: 64 * MIB,
+  fileCount: 10_000,
 });
 
 /** What a limit may be set to, and why it is bounded. */
@@ -91,7 +105,7 @@ interface Range {
   readonly max: number;
   /** The value must be a multiple of this. */
   readonly step: number;
-  readonly unit: "bytes" | "milliseconds";
+  readonly unit: "bytes" | "milliseconds" | "files and folders";
 }
 
 /** Ten minutes: a time limit above this is almost certainly a mistake. */
@@ -106,6 +120,8 @@ const RANGES: Readonly<Record<keyof RunLimits, Range>> = Object.freeze({
   // 4 GiB is all a 32-bit WebAssembly program can address.
   memory: { min: WASM_PAGE, max: 65_536 * WASM_PAGE, step: WASM_PAGE, unit: "bytes" },
   output: { min: 0, max: 1024 * MIB, step: 1, unit: "bytes" },
+  files: { min: 0, max: 1024 * MIB, step: 1, unit: "bytes" },
+  fileCount: { min: 0, max: 100_000, step: 1, unit: "files and folders" },
 });
 
 /** The largest value each limit may be set to. */

@@ -134,3 +134,13 @@ pre {
   padding-inline-start: 0.6rem;
   border-inline-start: 3px solid light-dark(#a3300b, #ff9b7a);
 }
+
+/* The files the program left (WEB-09): paths in the code font, as they are typed in C. */
+.files {
+  margin-block: 0.4rem 0;
+  padding-inline-start: 1.5rem;
+}
+
+.files .path {
+  font-family: ui-monospace, "Cascadia Mono", "Source Code Pro", Menlo, Consolas, monospace;
+}

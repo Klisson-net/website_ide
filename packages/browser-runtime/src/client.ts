@@ -15,8 +15,14 @@
  * program that takes longer than its time limit, the same way Stop does, and
  * the runner stops a program that writes more than its output limit or needs
  * more memory than its memory limit to start (limits.ts).
+ *
+ * The program gets only the capabilities the runner grants, and a directory
+ * holding the run's input files (WEB-09). A program that asks for more is
+ * refused before it starts. The directory is thrown away with the runner
+ * worker; the outcome carries the files it held at the end.
  */
 import type { BundleErrorCode, BundleProgress } from "@klisson/toolchain";
+import type { RefusedImport } from "./capabilities.ts";
 import type { OutputBatch } from "./forward.ts";
 import { runLimits, type RunLimits } from "./limits.ts";
 import type {
@@ -27,6 +33,7 @@ import type {
   RunRequest,
 } from "./protocol.ts";
 import { NO_OUTPUT, type OutputChunk, type StreamCounts } from "./streams.ts";
+import { checkVirtualFiles, type FileLimitName, type VirtualFile } from "./virtual-files.ts";
 
 /** The parts of a Worker the runtime uses, so tests can supply their own. */
 export interface WorkerLike {
@@ -53,8 +60,15 @@ export interface RunOptions {
    */
   readonly stdin?: Uint8Array;
   /**
+   * The files in the program's directory when it starts; none by default.
+   * The program works on copies, so these are never changed. Files that
+   * break the path rules or the file limits refuse the run (see
+   * checkVirtualFiles).
+   */
+  readonly files?: readonly VirtualFile[];
+  /**
    * Overrides DEFAULT_RUN_LIMITS for this run: the stream limits, the build
-   * and run time limits, and the program's memory and output limits.
+   * and run time limits, and the program's memory, output and file limits.
    */
   readonly limits?: Partial<RunLimits>;
   /** Called each time the run reaches a stage, and for download progress. */
@@ -90,26 +104,20 @@ export type RunStageName = RunStage["stage"];
  *
  * Whenever the program ran, `output` holds its kept output in the order it was
  * written and `counts` how many bytes each stream received and kept: a stream
- * that reached its limit has `written > kept`.
+ * that reached its limit has `written > kept`. `files` holds the files its
+ * directory held at the end and `fileLimit` the first file limit it reached
+ * (see ProgramOutcome).
  */
 export type RunOutcome =
   /** The program ended normally, with an exit code. */
-  | {
-      readonly kind: "exited";
-      readonly exitCode: number;
-      /** Compiler warnings, if any. */
-      readonly diagnostics: string;
-      readonly output: readonly OutputChunk[];
-      readonly counts: StreamCounts;
-    }
+  | ({ readonly kind: "exited"; readonly exitCode: number } & EndedOutcome)
   /** The program was stopped by a trap or could not start. */
-  | {
-      readonly kind: "runtime-failure";
-      readonly message: string;
-      readonly diagnostics: string;
-      readonly output: readonly OutputChunk[];
-      readonly counts: StreamCounts;
-    }
+  | ({ readonly kind: "runtime-failure"; readonly message: string } & EndedOutcome)
+  /**
+   * The program asks for something no program is given, such as network
+   * access, and did not start (WEB-09). `imports` lists what it asked for.
+   */
+  | ({ readonly kind: "refused"; readonly imports: readonly RefusedImport[] } & EndedOutcome)
   /** The compiler or linker reported errors; nothing ran. */
   | { readonly kind: "build-failed"; readonly diagnostics: string }
   /** The toolchain could not be downloaded or verified; running again retries. */
@@ -123,15 +131,9 @@ export type RunOutcome =
   /**
    * The program was stopped while running. It produced no exit code.
    * `output` and `counts` are what reached the page before it was stopped;
-   * `diagnostics` holds the build's warnings.
+   * `diagnostics` holds the build's warnings. Its files went with its worker.
    */
-  | {
-      readonly kind: "stopped";
-      readonly during: "running";
-      readonly diagnostics: string;
-      readonly output: readonly OutputChunk[];
-      readonly counts: StreamCounts;
-    }
+  | ({ readonly kind: "stopped"; readonly during: "running" } & StoppedOutcome)
   /**
    * The run was stopped before its program started: while the toolchain was
    * loading or starting, while compiling, or (`null`) before any stage began.
@@ -148,37 +150,54 @@ export type RunOutcome =
   | { readonly kind: "limit-exceeded"; readonly limit: "build-time"; readonly ms: number }
   /**
    * "run-time": the program ran longer than `ms` and its runner worker was
-   * terminated. "output": it had written as much as `bytes` allows, and its
-   * next write stopped it. "memory": it needs `neededBytes` to start, more
-   * than `bytes`, and did not start. Each carries the build's warnings, and
-   * the output and counts that reached the page.
+   * terminated, with its files. "output": it had written as much as `bytes`
+   * allows, and its next write stopped it. "memory": it needs `neededBytes`
+   * to start, more than `bytes`, and did not start. Each carries the build's
+   * warnings, and the output and counts that reached the page.
    */
   | ({
       readonly kind: "limit-exceeded";
       readonly limit: "run-time";
       readonly ms: number;
-    } & ProgramOutcome)
+    } & StoppedOutcome)
   | ({
       readonly kind: "limit-exceeded";
       readonly limit: "output";
       readonly bytes: number;
-    } & ProgramOutcome)
+    } & EndedOutcome)
   | ({
       readonly kind: "limit-exceeded";
       readonly limit: "memory";
       readonly bytes: number;
       readonly neededBytes: number;
-    } & ProgramOutcome)
+    } & EndedOutcome)
   /** The runtime itself failed, for example a worker that could not start. */
   | { readonly kind: "failed"; readonly message: string };
 
 /** What an outcome carries whenever the program was built: see RunOutcome. */
-interface ProgramOutcome {
+export interface ProgramOutcome {
   /** Compiler warnings, if any. */
   readonly diagnostics: string;
   readonly output: readonly OutputChunk[];
   readonly counts: StreamCounts;
+  /**
+   * The files in the program's directory when it ended, input files
+   * included, or null when it was stopped from outside (Stop or the run
+   * time limit): its directory went with its worker.
+   */
+  readonly files: readonly VirtualFile[] | null;
+  /**
+   * The first file limit the program reached (a write or creation then
+   * failed with ENOSPC), or null; null too when its files are unknown.
+   */
+  readonly fileLimit: FileLimitName | null;
 }
+
+/** A program that ended in its runner, which sent back its files. */
+type EndedOutcome = ProgramOutcome & { readonly files: readonly VirtualFile[] };
+
+/** A program stopped from outside: its files went with its worker. */
+type StoppedOutcome = ProgramOutcome & { readonly files: null; readonly fileLimit: null };
 
 type Built = { readonly kind: "built"; readonly diagnostics: string; readonly wasm: Uint8Array };
 /** How the compiler worker's part of a run can end. */
@@ -240,22 +259,25 @@ export class BrowserRuntime {
 
   /**
    * Builds `source`, the bytes of main.c, as strict C17 and runs it with
-   * `options.stdin`. The caller passes copies it no longer changes: edits
-   * made during the run do not affect it. One run at a time;
-   * `options.signal` stops it, and `options.limits` bound it.
+   * `options.stdin` and `options.files`. The caller passes copies it no
+   * longer changes: edits made during the run do not affect it. One run at a
+   * time; `options.signal` stops it, and `options.limits` bound it.
    *
-   * Rejects with a RangeError, before anything starts, for an invalid limit
-   * or a standard input longer than its limit.
+   * Rejects with a RangeError, before anything starts, for an invalid limit,
+   * a standard input longer than its limit, or input files that break the
+   * path rules or the file limits (a VirtualFilesError).
    */
   async run(source: Uint8Array, options: RunOptions = {}): Promise<RunOutcome> {
     if (this.#stop !== null) throw new Error("Klisson runtime: a run is already in progress.");
     const { onStage = noop, onOutput = noop, signal, stdin = new Uint8Array(0) } = options;
+    const { files = [] } = options;
     const limits = runLimits(options.limits);
     if (stdin.length > limits.stdin) {
       throw new RangeError(
         `Klisson runtime: the standard input is ${String(stdin.length)} bytes, more than the ${String(limits.stdin)}-byte limit.`,
       );
     }
+    checkVirtualFiles(files, limits);
     // The run's own controller, so that dispose() can stop it too.
     const stop = new AbortController();
     const forward = (): void => {
@@ -279,7 +301,7 @@ export class BrowserRuntime {
       const received: Received = { output: [], counts: NO_OUTPUT };
       const ran = await this.#runProgram(
         runId,
-        { kind: "run", runId, wasm: built.wasm, stdin, limits },
+        { kind: "run", runId, wasm: built.wasm, stdin, files, limits },
         stop.signal,
         (batch) => {
           received.output.push(...batch.chunks);
@@ -288,12 +310,11 @@ export class BrowserRuntime {
         },
       );
       const { diagnostics } = built;
-      if (ran === STOPPED) {
-        return { kind: "stopped", during: "running", diagnostics, ...received };
-      }
+      // A program stopped from outside leaves no files: they were in its worker.
+      const gone = { diagnostics, ...received, files: null, fileLimit: null } as const;
+      if (ran === STOPPED) return { kind: "stopped", during: "running", ...gone };
       if (ran === TIMED_OUT) {
-        const ms = limits.runTime;
-        return { kind: "limit-exceeded", limit: "run-time", ms, diagnostics, ...received };
+        return { kind: "limit-exceeded", limit: "run-time", ms: limits.runTime, ...gone };
       }
       if (ran.kind === "failed") return ran;
       // The program's final counts include writes past a limit made after the last batch.

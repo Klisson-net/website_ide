@@ -1,6 +1,7 @@
 export {
   BrowserRuntime,
   type BrowserRuntimeOptions,
+  type ProgramOutcome,
   type RunOptions,
   type RunOutcome,
   type RunStage,
@@ -37,6 +38,32 @@ export {
   type ProgramMemory,
 } from "./memory.ts";
 export { describeError, runProgram, type ProgramOptions, type RunResult } from "./run.ts";
+export {
+  GRANTED_WASI_FUNCTIONS,
+  grantedImports,
+  isGranted,
+  refusedImports,
+  WASI_MODULE,
+  type GrantedCapability,
+  type ImportKind,
+  type ProgramImport,
+  type RefusedCapability,
+  type RefusedImport,
+} from "./capabilities.ts";
+export { MAX_OPEN_FILES, WasiHost } from "./host.ts";
+export { VirtualFileSystem, type Clock } from "./file-system.ts";
+export {
+  checkVirtualFiles,
+  NAME_MAX,
+  PATH_MAX,
+  ROOT_DIRECTORY,
+  VirtualFilesError,
+  type FileLimitName,
+  type FileLimits,
+  type FilesAfterRun,
+  type VirtualFile,
+  type VirtualFilesErrorCode,
+} from "./virtual-files.ts";
 export {
   DEFAULT_STREAM_LIMITS,
   isCut,

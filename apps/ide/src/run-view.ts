@@ -6,9 +6,14 @@
  */
 import {
   isCut,
+  WASI_MODULE,
   type BundleProgress,
+  type FileLimitName,
+  type FileLimits,
   type OutputChunk,
   type OutputStream,
+  type RefusedCapability,
+  type RefusedImport,
   type RunOutcome,
   type RunStage,
   type StreamCounts,
@@ -105,6 +110,8 @@ function outcomeText(outcome: RunOutcome): string {
         : `Finished with exit code ${String(outcome.exitCode)}`;
     case "runtime-failure":
       return `The program stopped with an error: ${outcome.message}`;
+    case "refused":
+      return refusedText(outcome.imports);
     case "build-failed":
       return "Build failed: see the compiler messages";
     case "toolchain-failed":
@@ -135,6 +142,49 @@ function limitText(outcome: Extract<RunOutcome, { kind: "limit-exceeded" }>): st
       return `The program needs ${memoryText(outcome.neededBytes)} of memory to start, more than its ${memoryText(outcome.bytes)} memory limit. Make its global and static arrays smaller, then press Run again.`;
   }
 }
+
+/** What each capability a program may not have is, in words. */
+const REFUSED_CAPABILITIES: Record<RefusedCapability, string> = {
+  network: "network access",
+  signals: "signals",
+  threads: "threads",
+  unknown: "functions from outside the C library",
+};
+
+const list = new Intl.ListFormat(LOCALE, { type: "conjunction" });
+
+/** An import as the page names it: a WASI function by its name, anything else as `module.name`. */
+const importName = ({ module, name }: RefusedImport): string =>
+  module === WASI_MODULE ? name : `${module}.${name}`;
+
+/**
+ * Why a program was not started (WEB-09): what it asks for, in words, and
+ * the imports themselves, so a teacher can find them.
+ */
+export function refusedText(imports: readonly RefusedImport[]): string {
+  const capabilities = [...new Set(imports.map((entry) => entry.capability))];
+  const asked = list.format(capabilities.map((capability) => REFUSED_CAPABILITIES[capability]));
+  const names = imports.map(importName).join(", ");
+  return `The program was not started: it asks for ${asked}, which programs running in this browser are not given (${names}). Remove what needs it, then press Run again.`;
+}
+
+const count = new Intl.NumberFormat(LOCALE);
+
+/**
+ * What happened when the program reached a file limit (WEB-09): the writes
+ * or creations past it failed with ENOSPC, which the program may not have
+ * checked.
+ */
+export function fileLimitNotice(limit: FileLimitName, limits: FileLimits): string {
+  return limit === "files"
+    ? `The program's files reached their ${memoryText(limits.files)} limit: writes past it failed with “No space left on device” (ENOSPC).`
+    : `The program's folder reached its limit of ${count.format(limits.fileCount)} files and folders: creating more failed with “No space left on device” (ENOSPC).`;
+}
+
+/** The heading and the sentence above the list of files the program left. */
+export const FILES_TITLE = "Files in the program's folder";
+export const FILES_HINT =
+  "What the program's folder held when it ended. It is made for each run and thrown away after it.";
 
 /** What was stopped. The source is never touched, so the page only says how to go on. */
 function stoppedText(during: Extract<RunOutcome, { kind: "stopped" }>["during"]): string {

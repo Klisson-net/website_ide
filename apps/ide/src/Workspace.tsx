@@ -1,5 +1,6 @@
 import {
   BrowserRuntime,
+  DEFAULT_RUN_LIMITS,
   DEFAULT_STREAM_LIMITS,
   NO_OUTPUT,
   type StreamCounts,
@@ -9,8 +10,12 @@ import { OutputView } from "./OutputView";
 import {
   cutNotices,
   downloadProgress,
+  fileLimitNotice,
+  FILES_HINT,
+  FILES_TITLE,
   OutputText,
   progressText,
+  sizeText,
   statusText,
   STDIN_HINT,
   STDIN_LABEL,
@@ -41,6 +46,11 @@ const NOTHING_YET: LiveOutput = { segments: [], counts: NO_OUTPUT };
  * as it is written, and stays after Stop. The runtime's default time, memory
  * and output limits end a run that goes too far (WEB-08): the status says
  * which limit, and the source and output stay as they were.
+ *
+ * The program runs with only the capabilities the runtime grants, in a
+ * folder of its own (WEB-09): a program that asks for more, such as network
+ * access, is not started and the status says why, and the files the program
+ * left in its folder are listed after the run.
  */
 export function Workspace() {
   const [source, setSource] = useState(STARTER_SOURCE);
@@ -136,6 +146,9 @@ export function Workspace() {
   // While running, what has arrived so far; afterwards, all the outcome kept.
   const shown = running || (outcome !== null && "output" in outcome) ? live : NOTHING_YET;
   const notices = cutNotices(shown.counts);
+  // The files the program left, when it ended by itself: Stop takes them with its worker.
+  const files = outcome !== null && "files" in outcome ? outcome.files : null;
+  const fileLimit = outcome !== null && "fileLimit" in outcome ? outcome.fileLimit : null;
   const download = downloadProgress(view);
 
   return (
@@ -215,8 +228,25 @@ export function Workspace() {
             {notice}
           </p>
         ))}
+        {fileLimit !== null && (
+          <p className="cut">{fileLimitNotice(fileLimit, DEFAULT_RUN_LIMITS)}</p>
+        )}
         {outcome?.kind === "exited" && <p className="exit">Exit code {String(outcome.exitCode)}</p>}
       </section>
+
+      {files !== null && files.length > 0 && (
+        <section aria-labelledby="files-title">
+          <h2 id="files-title">{FILES_TITLE}</h2>
+          <p className="hint">{FILES_HINT}</p>
+          <ul className="files">
+            {files.map((file) => (
+              <li key={file.path}>
+                <bdi className="path">{file.path}</bdi> <span>({sizeText(file.data.length)})</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

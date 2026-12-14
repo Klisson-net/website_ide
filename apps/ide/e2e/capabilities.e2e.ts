@@ -1,0 +1,198 @@
+/**
+ * WEB-09 acceptance: the program cannot reach anything outside what the
+ * runner grants it. It works in a folder of its own, where paths that try to
+ * leave it fail, and a program that imports anything beyond the granted WASI
+ * functions is refused before it starts.
+ *
+ * Also: the page lists the files the program left, says when the program
+ * reached its file limit, and the next run works after a refusal.
+ *
+ * The tests run against the production build, with its Content Security Policy.
+ */
+import { DEFAULT_RUN_LIMITS } from "@klisson/browser-runtime";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  exitLine,
+  FINISHED,
+  FIRST_RUN,
+  LATER_RUN,
+  openIde,
+  output,
+  outputSegments,
+  run,
+  RUNNER_WORKER,
+  status,
+  text,
+} from "./ide.ts";
+
+/** Writes a file, reads it back, tries to leave its folder, then lists the folder. */
+const OWN_FOLDER = `#include <dirent.h>
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+
+static void try_open(const char *path) {
+    FILE *file = fopen(path, "r");
+    printf("%s: %s\\n", path, file != NULL ? "opened" : strerror(errno));
+    if (file != NULL) fclose(file);
+}
+
+int main(void) {
+    FILE *out = fopen("notes.txt", "w");
+    fputs("written by the program\\n", out);
+    fclose(out);
+
+    char line[64] = "";
+    FILE *in = fopen("notes.txt", "r");
+    fgets(line, sizeof line, in);
+    fclose(in);
+    printf("read back: %s", line);
+
+    try_open("../notes.txt");
+    try_open("/../../etc/passwd");
+    try_open("/etc/passwd");
+
+    DIR *folder = opendir("/");
+    for (struct dirent *entry; (entry = readdir(folder)) != NULL;) {
+        printf("in /: %s\\n", entry->d_name);
+    }
+    closedir(folder);
+    return 0;
+}
+`;
+
+/** Uses a socket, which needs network access. */
+const NETWORK = `#include <stdio.h>
+#include <sys/socket.h>
+
+int main(void) {
+    puts("never printed");
+    char buffer[8];
+    return (int)recv(0, buffer, sizeof buffer, 0);
+}
+`;
+
+/** Imports a function of its own choosing from JavaScript. */
+const FOREIGN_FUNCTION = `__attribute__((import_module("env"), import_name("fetch")))
+int fetch(const char *url);
+
+int main(void) {
+    return fetch("https://example.org/");
+}
+`;
+
+/** Writes 1 MiB at a time until a write falls short, and says why. */
+const FILL_THE_FOLDER = `#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    static char block[1 << 20];
+    FILE *out = fopen("big.bin", "wb");
+    size_t total = 0;
+    for (;;) {
+        size_t written = fwrite(block, 1, sizeof block, out);
+        total += written;
+        if (written < sizeof block) break;
+    }
+    printf("wrote %zu bytes, then: %s\\n", total, strerror(errno));
+    fclose(out);
+    return 0;
+}
+`;
+
+const HELLO = `#include <stdio.h>
+
+int main(void) {
+    printf("Hello, world!\\n");
+    return 0;
+}
+`;
+
+const files = (page: Page) => page.locator("ul.files li");
+
+test("a program works in a folder of its own and cannot leave it", async ({ page }) => {
+  const { errors } = await openIde(page);
+
+  await run(page, OWN_FOLDER);
+  await expect(status(page)).toHaveText(FINISHED, FIRST_RUN);
+
+  expect(await outputSegments(page)).toEqual([
+    {
+      stream: "stdout",
+      text: [
+        "read back: written by the program",
+        "../notes.txt: Capabilities insufficient",
+        "/../../etc/passwd: Capabilities insufficient",
+        "/etc/passwd: No such file or directory",
+        "in /: .",
+        "in /: ..",
+        "in /: notes.txt",
+        "",
+      ].join("\n"),
+    },
+  ]);
+  await expect(page.getByRole("heading", { name: "Files in the program's folder" })).toBeVisible();
+  await expect(files(page)).toHaveText(["notes.txt (23 bytes)"]);
+
+  // A new run starts with an empty folder again.
+  await run(page, HELLO);
+  await expect(status(page)).toHaveText(FINISHED, LATER_RUN);
+  await expect(files(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("a program that asks for network access is refused before it starts", async ({ page }) => {
+  const { errors, workers } = await openIde(page);
+
+  await run(page, NETWORK);
+  await expect(status(page)).toHaveText(
+    "The program was not started: it asks for network access, which programs running in this browser are not given (sock_recv). Remove what needs it, then press Run again.",
+    FIRST_RUN,
+  );
+  expect(await text(output(page))).toBe("");
+  await expect(exitLine(page)).toHaveCount(0);
+  // The refusal came from the runner worker, which ended with the run.
+  const runners = workers.filter((worker) => RUNNER_WORKER.test(worker.path));
+  expect(runners).toHaveLength(1);
+  await expect.poll(() => runners[0]?.closed).toBe(true);
+
+  // Without the socket, the next run works.
+  await run(page, HELLO);
+  await expect(status(page)).toHaveText(FINISHED, LATER_RUN);
+  expect(errors).toEqual([]);
+});
+
+test("a program that imports a function from JavaScript is refused before it starts", async ({
+  page,
+}) => {
+  const { errors } = await openIde(page);
+
+  await run(page, FOREIGN_FUNCTION);
+  await expect(status(page)).toHaveText(
+    "The program was not started: it asks for functions from outside the C library, which programs running in this browser are not given (env.fetch). Remove what needs it, then press Run again.",
+    FIRST_RUN,
+  );
+  expect(await text(output(page))).toBe("");
+  expect(errors).toEqual([]);
+});
+
+test("a program that fills its folder gets ENOSPC and the page says so", async ({ page }) => {
+  const { errors } = await openIde(page);
+
+  await run(page, FILL_THE_FOLDER);
+  await expect(status(page)).toHaveText(FINISHED, FIRST_RUN);
+
+  const limit = DEFAULT_RUN_LIMITS.files;
+  expect(await outputSegments(page)).toEqual([
+    {
+      stream: "stdout",
+      text: `wrote ${String(limit)} bytes, then: No space left on device\n`,
+    },
+  ]);
+  await expect(page.locator("p.cut")).toHaveText([
+    "The program's files reached their 64 MiB limit: writes past it failed with “No space left on device” (ENOSPC).",
+  ]);
+  await expect(files(page)).toHaveText(["big.bin (67.1 MB)"]);
+  expect(errors).toEqual([]);
+});

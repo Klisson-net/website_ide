@@ -1,0 +1,79 @@
+# C23 labs
+
+Short, commented C programs that each show one thing C23 added to the language or the library, with the exact output each one prints. They are examples to read and copy, and together they are the C23 test suite: `pnpm labs` builds every one as strict C23 with the [overlay](../README.md) and compares what it prints with its expected output, in CI on every pull request.
+
+**Task:** REL-12 in the [implementation checklist](https://github.com/Klisson-net/project-info/blob/main/TODO.md).
+
+A lab shows how to use a feature, with typical cases and the mistakes the compiler catches. It does not replace the tests of the [units](../units), which check every function of the overlay exhaustively.
+
+## Running the labs
+
+### With the pinned toolchain
+
+Run these in `packages/c23-compat`, or from the repository root with `pnpm --filter @klisson/c23-compat labs`:
+
+```sh
+pnpm labs               # build, run and check every lab
+pnpm labs nullptr       # only the labs named, printing what each printed
+```
+
+`pnpm labs` uses the compiler and C library of the browser IDE (`@yowasp/clang`, run by Node.js) and runs the programs under the IDE's WASI host, as `pnpm check` does. For each lab it checks that:
+
+1. the program compiles with `-std=c23 -pedantic-errors -Wall -Wextra -Werror` without a single warning;
+2. it exits with status 0, writes nothing to standard error and prints exactly `expected.txt`;
+3. each of its `fail-*.c` programs does not compile, and the compiler's message contains the text of its `// expect-error:` line.
+
+### From a plain command line
+
+Each lab is one C file, so any Clang that targets WebAssembly can build it. Write the overlay to `dist/` with `pnpm build`, then compile with Clang and a wasi-libc sysroot, adding the overlay's include directory and library, and run the program with a WASI runtime such as [Wasmtime](https://wasmtime.dev/):
+
+```sh
+clang --target=wasm32-wasip1 --sysroot=/path/to/wasi-sysroot \
+  -std=c23 -pedantic-errors -Wall -Wextra -Werror \
+  -isystem dist/c23-compat/include \
+  labs/language/nullptr/nullptr.c dist/c23-compat/lib/libc23compat.a \
+  -o nullptr.wasm
+wasmtime nullptr.wasm
+```
+
+Add the `linkFlags` of the lab's `lab.json`, if it has any, at the end. The overlay is checked against the C library of the pinned toolchain (wasi-libc `93bd1f60`, in `@yowasp/clang` 21.1.4-3), so use that sysroot or run `pnpm check` with yours first.
+
+The language labs need no overlay: any C23 compiler and C library build them, such as `gcc -std=c23`. A library lab needs a C library that has the functions it shows.
+
+## Layout of a lab
+
+A lab is one folder in `labs/language/` (features of the language, such as `nullptr` or `#embed`) or `labs/library/` (functions, macros and types of the standard headers). Nothing else lists the labs, so adding the folder is the whole change.
+
+```text
+labs/language/nullptr/
+  lab.json        "title": one line for people;
+                  "language": the C23 language features it shows (IDs in language.ts);
+                  "library": the C23 library items it shows (IDs in inventory.ts);
+                  "linkFlags": extra link arguments, such as -lc-printscan-long-double
+                  (optional). A lab shows at least one feature or item.
+  nullptr.c       the program, named after the folder
+  expected.txt    its exact standard output
+  fail-*.c        programs that must not compile (optional): what C23 rejects, or what
+                  the compiler warns about; the first line gives the message:
+                  // expect-error: ...
+  other files     data that the programs #include or #embed (optional)
+```
+
+## Writing a lab
+
+- **Open with a comment** that names the feature and its C23 clause, says in a few sentences what it does, and says when to use it, in a paragraph that starts with "When to use it:", then `SPDX-License-Identifier: MIT-0`. Copy an existing lab of the same kind.
+- **Keep it short and typical.** Show the feature as a program would use it, print results that a reader can check by hand, and put what the compiler rejects in a `fail-*.c`.
+- **Print only what C23 specifies**, so that the expected output is the same with every conforming compiler and C library: no addresses, no sizes of `long` or of `long double`, no implementation-defined values unless the lab is about them and says so.
+- **Compile cleanly with the strict flags.** A lab may silence one warning that the pinned Clang wrongly gives on valid C23, such as `-Wformat` on `%w32d`, with `#pragma GCC diagnostic ignored`, and only with a comment just before it that says why.
+- **Need nothing at run time:** no arguments, no standard input, no files. A program reads its data from strings, or embeds it with `#embed`.
+- **Work out the expected output by hand** from the C23 text, before running the lab. When the two differ, find out which one is wrong.
+
+## Adding a lab
+
+1. Create `labs/<kind>/<id>/` with `lab.json`, `<id>.c` and `expected.txt`, and `fail-*.c` files where they help.
+2. Run `pnpm labs <id>` until it passes, then `pnpm test` and `pnpm labs`.
+3. Commit with the task ID.
+
+## Licence
+
+The labs are licensed under [MIT-0](LICENSE): copy them into your own projects without conditions. C23 references are to ISO/IEC 9899:2024.

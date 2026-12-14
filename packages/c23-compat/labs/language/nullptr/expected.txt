@@ -1,0 +1,6 @@
+number == nullptr: true
+on_exit_callback == nullptr: true
+name: (none)
+nullptr has type nullptr_t, 0 has type int
+nullptr_t is as large as a char pointer: yes
+count_words("one", "two", "three", nullptr) = 3

@@ -9,6 +9,7 @@
     "build": "node scripts/build.ts",
     "check": "node scripts/check.ts",
     "crosscheck": "node scripts/crosscheck.ts",
+    "labs": "node scripts/labs.ts",
     "test": "vitest run"
   },
   "devDependencies": {

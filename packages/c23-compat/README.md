@@ -2,7 +2,7 @@
 
 C23 library functions that the browser C toolchain does not have yet, packaged so that each one can be removed on its own once the C library provides it.
 
-**Tasks:** REL-01a (the module), REL-01b (formatted I/O and `0b` parsing) and REL-01c (`<math.h>` and `<float.h>`, in progress), proposed for the [implementation checklist](https://github.com/Klisson-net/project-info/blob/main/TODO.md). **Status:** not yet used by the IDE. The C toolchain bundle ([`packages/toolchain`](../toolchain), WEB-02) ships it as `c23-compat.tar`; compiling from the IDE is WEB-05. [Using it from the runtime](#using-it-from-the-runtime) is the contract for them.
+**Tasks:** REL-01a (the module), REL-01b (formatted I/O and `0b` parsing), REL-01c (`<math.h>` and `<float.h>`) and REL-12 (the [C23 labs](labs/README.md)), proposed for the [implementation checklist](https://github.com/Klisson-net/project-info/blob/main/TODO.md). **Status:** not yet used by the IDE. The C toolchain bundle ([`packages/toolchain`](../toolchain), WEB-02) ships it as `c23-compat.tar`; compiling from the IDE is WEB-05. [Using it from the runtime](#using-it-from-the-runtime) is the contract for them.
 
 ## Why it exists
 
@@ -51,6 +51,10 @@ Still missing, and planned as a separate task (proposed in the handbook checklis
 - **REL-01d** — `char8_t`, `mbrtoc8`, `c8rtomb`; `const`-preserving `strchr`, `bsearch`, `wcschr` and relatives; `assert(...)` with commas; the new `<fenv.h>` functions; and the `__STDC_VERSION_*_H__` macros of headers that become complete.
 
 `totalorder`, `totalordermag`, `getpayload`, `setpayload` and `setpayloadsig` are not planned. C23 declares them only for implementations that define `__STDC_IEC_60559_BFP__` and programs that define `__STDC_WANT_IEC_60559_EXT__` (Annex F). This target defines neither, because WebAssembly has no floating-point exceptions or rounding modes. Apart from them, and from the decimal and `_FloatN` functions, which C23 also makes optional, the overlay gives `<math.h>` everything C23 lists.
+
+## C23 labs
+
+[labs/](labs/README.md) holds short, commented programs that each show one C23 addition, of the language or of the library, with the exact output each prints. They are examples to read and copy (MIT-0), and the C23 test suite: `pnpm labs` builds each one as strict C23 with the overlay and compares its output.
 
 ## How it works
 
@@ -105,8 +109,9 @@ Run them in `packages/c23-compat`, or from the repository root with `pnpm --filt
 | `pnpm crosscheck`                      | Builds each `crosscheck.c` natively and for WebAssembly and compares the output. CI runs it too.                 |
 | `pnpm check --markdown > INVENTORY.md` | The same, then rewrites [INVENTORY.md](INVENTORY.md). Commit it whenever an item's status changes.               |
 | `pnpm accuracy`                        | Compares the results of the math functions with GNU MPFR and checks each function's error bound. CI runs it too. |
+| `pnpm labs`                            | Builds and runs every [C23 lab](labs/README.md) with the overlay and compares its output. CI runs it too.        |
 | `pnpm build`                           | Writes the overlay and `manifest.json` to `dist/` for the runtime to bundle.                                     |
-| `pnpm test`                            | Fast checks without the compiler: units, inventory and generated headers agree.                                  |
+| `pnpm test`                            | Fast checks without the compiler: units, labs, inventory and generated headers agree.                            |
 
 `pnpm check`:
 
@@ -208,7 +213,7 @@ Programs need no change: they keep including the standard header and calling the
 When the last unit is gone, or the runtime no longer needs any of it:
 
 1. Remove the overlay from the runtime: the `standards`, `compileFlags` and `linkInputs` from `dist/manifest.json`, and the bundled `c23-compat/` files (WEB-02, WEB-05).
-2. Remove the CI steps `pnpm --filter @klisson/c23-compat check`, `crosscheck` and `accuracy`, and the MPFR installation before them, in `.github/workflows/ci.yml`, and their rows in the root `AGENTS.md`.
+2. Remove the CI steps `pnpm --filter @klisson/c23-compat check`, `crosscheck`, `accuracy` and `labs`, and the MPFR installation before them, in `.github/workflows/ci.yml`, and their rows in the root `AGENTS.md`.
 3. Remove the `./packages/c23-compat` reference in the root `tsconfig.json`, the `packages/c23-compat/INVENTORY.md` line in `.prettierignore` and the row in the root README's workspace layout.
 4. Delete `packages/c23-compat/` and run `pnpm install` to drop its dependencies from `pnpm-lock.yaml`.
 5. Search the repository for `c23-compat` and `c23compat`; nothing should remain.
@@ -246,6 +251,6 @@ The overlay is 42 files, 270 KB uncompressed (the archive is 212 KB).
 
 ## Licence
 
-The files that end up inside compiled programs (everything in `units/`) are licensed under [MIT-0](units/LICENSE), so programs that learners build and share carry no conditions from Klisson. The scripts that build and check the module are part of the Klisson platform and follow the repository's licence, AGPL-3.0-or-later. GNU MPFR (LGPL-3.0-or-later), which `pnpm accuracy` uses as its reference, is only linked into that native test program and never distributed. The package's `license` field, `AGPL-3.0-or-later AND MIT-0`, records both.
+The files that end up inside compiled programs (everything in `units/`) are licensed under [MIT-0](units/LICENSE), so programs that learners build and share carry no conditions from Klisson. The [labs](labs/README.md) are MIT-0 too ([licence](labs/LICENSE)), so that anyone can copy them. The scripts that build and check the module are part of the Klisson platform and follow the repository's licence, AGPL-3.0-or-later. GNU MPFR (LGPL-3.0-or-later), which `pnpm accuracy` uses as its reference, is only linked into that native test program and never distributed. The package's `license` field, `AGPL-3.0-or-later AND MIT-0`, records both.
 
 C23 references are to ISO/IEC 9899:2024. The implementation is original; no code was copied from other C libraries.

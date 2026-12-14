@@ -44,7 +44,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request. Run the
 | `pnpm --filter @klisson/c23-compat check`      | C23 compatibility module against the pinned Clang and C library                     |
 | `pnpm --filter @klisson/c23-compat crosscheck` | C23 compatibility units compared with the native C library (needs a native `clang`) |
 | `pnpm --filter @klisson/c23-compat accuracy`   | C23 math functions compared with GNU MPFR (needs a native `clang` and MPFR 4.2)     |
-| `pnpm --filter @klisson/c23-compat labs`       | C23 labs: each built as strict C23 with the module, its output compared exactly     |
+| `pnpm --filter @klisson/c23-compat labs`       | C23 labs: built as strict C23, output compared exactly, every C23 addition covered  |
 | `pnpm --filter @klisson/toolchain bundle`      | C toolchain bundle: reproducible, within budget and equal to `src/pinned.ts`        |
 
 The first `pnpm test:e2e` on a machine needs `pnpm --filter @klisson/ide exec playwright install chromium firefox webkit` (on Linux, add `--with-deps` for the system libraries). `pnpm test:e2e --project=chromium` runs one engine.

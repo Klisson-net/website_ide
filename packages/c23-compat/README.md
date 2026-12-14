@@ -56,7 +56,7 @@ Still missing, and planned as a separate task (proposed in the handbook checklis
 
 [labs/](labs/README.md) holds short, commented programs that each show one C23 addition, of the language or of the library, with the exact output each prints. They are examples to read and copy (MIT-0), and the C23 test suite: `pnpm labs` builds each one as strict C23 with the overlay and compares its output.
 
-[language.ts](language.ts) lists the features that C23 adds to the language, with the ones the pinned Clang lacks and why, as [inventory.ts](inventory.ts) lists the library additions. [annex-m.ts](annex-m.ts) maps each change of the standard's own list, Annex M.2, to those features and library items.
+[language.ts](language.ts) lists the features that C23 adds to the language, with the ones the pinned Clang lacks and why, as [inventory.ts](inventory.ts) lists the library additions. [annex-m.ts](annex-m.ts) maps each change of the standard's own list, Annex M.2, to those features and library items. Each feature that the pinned Clang supports and each item that the C library or a unit provides has a lab, which `pnpm test` and `pnpm labs` check; [labs/COVERAGE.md](labs/COVERAGE.md) lists every feature and item with its labs, or the reason that none shows it.
 
 ## How it works
 
@@ -105,15 +105,16 @@ The unit lists the functions in `replaces` in `unit.json`. `pnpm check` then ver
 
 Run them in `packages/c23-compat`, or from the repository root with `pnpm --filter @klisson/c23-compat <command>`.
 
-| Command                                | What it does                                                                                                     |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`                           | All checks below, with the pinned toolchain (about two minutes). CI runs it on every pull request.               |
-| `pnpm crosscheck`                      | Builds each `crosscheck.c` natively and for WebAssembly and compares the output. CI runs it too.                 |
-| `pnpm check --markdown > INVENTORY.md` | The same, then rewrites [INVENTORY.md](INVENTORY.md). Commit it whenever an item's status changes.               |
-| `pnpm accuracy`                        | Compares the results of the math functions with GNU MPFR and checks each function's error bound. CI runs it too. |
-| `pnpm labs`                            | Builds and runs every [C23 lab](labs/README.md) with the overlay and compares its output. CI runs it too.        |
-| `pnpm build`                           | Writes the overlay and `manifest.json` to `dist/` for the runtime to bundle.                                     |
-| `pnpm test`                            | Fast checks without the compiler: units, labs, inventory and generated headers agree.                            |
+| Command                                   | What it does                                                                                                          |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`                              | All checks below, with the pinned toolchain (about two minutes). CI runs it on every pull request.                    |
+| `pnpm crosscheck`                         | Builds each `crosscheck.c` natively and for WebAssembly and compares the output. CI runs it too.                      |
+| `pnpm check --markdown > INVENTORY.md`    | The same, then rewrites [INVENTORY.md](INVENTORY.md). Commit it whenever an item's status changes.                    |
+| `pnpm accuracy`                           | Compares the results of the math functions with GNU MPFR and checks each function's error bound. CI runs it too.      |
+| `pnpm labs`                               | Builds and runs every [C23 lab](labs/README.md) with the overlay and compares its output. CI runs it too.             |
+| `pnpm labs --markdown > labs/COVERAGE.md` | The same, then rewrites [labs/COVERAGE.md](labs/COVERAGE.md). Commit it whenever a lab, a feature or an item changes. |
+| `pnpm build`                              | Writes the overlay and `manifest.json` to `dist/` for the runtime to bundle.                                          |
+| `pnpm test`                               | Fast checks without the compiler: units, labs, inventory, generated headers and labs/COVERAGE.md agree.               |
 
 `pnpm check`:
 
@@ -177,7 +178,8 @@ units/memset_explicit/
    - Define a header's `__STDC_VERSION_*_H__` macro, as `math-version` does, only when every other item of that header in `inventory.ts` is provided, by the C library or a unit, or marked optional (a note that starts with "Optional"). `pnpm check` refuses it otherwise.
    - Where C23 leaves behaviour undefined and the unit chooses something, write it in a comment and test it.
    - Mark every file that ends up in programs `SPDX-License-Identifier: MIT-0` (see [Licence](#licence)).
-4. Run `pnpm check`, `pnpm crosscheck` and, for a unit with `accuracy.c`, `pnpm accuracy`, then `pnpm check --markdown > INVENTORY.md`, add the unit to [CONFORMANCE.md](CONFORMANCE.md) and its upstream patch to [UPSTREAM.md](UPSTREAM.md), re-pin the toolchain bundle (see [Updating a unit](#updating-a-unit)), and commit with the task ID.
+4. Write a [lab](labs/README.md#adding-a-lab) for what the unit provides, or add its items to the `lab.json` of a lab that already shows them: `pnpm test` fails until every provided item has one.
+5. Run `pnpm check`, `pnpm crosscheck` and, for a unit with `accuracy.c`, `pnpm accuracy`, then `pnpm check --markdown > INVENTORY.md` and `pnpm labs --markdown > labs/COVERAGE.md`, add the unit to [CONFORMANCE.md](CONFORMANCE.md) and its upstream patch to [UPSTREAM.md](UPSTREAM.md), re-pin the toolchain bundle (see [Updating a unit](#updating-a-unit)), and commit with the task ID.
 
 ## Updating a unit
 
@@ -198,7 +200,7 @@ This module must use the same `@yowasp/clang` version as the browser compiler (t
 | `units/U defines __STDC_VERSION_X_H__, but <x.h> still lacks "Y"`                     | Y, which C23 requires, is no longer provided.   | Provide Y again (an item was added to the inventory, or a unit was removed), or remove unit U until the header is complete.                         |
 
 3. Run `pnpm labs`. Read a lab that no longer builds cleanly, or prints something else, as a unit's test above. When the new compiler brings a C23 language feature that [language.ts](language.ts) marks unsupported, `pnpm labs` says `language.ts: "X" now compiles with the pinned toolchain`: mark X supported and [write its lab](labs/README.md#adding-a-lab). When only the compiler's message changed (`the probe of "X" is rejected, but not with ...`), check that X is still unsupported and update its `expect`.
-4. When `pnpm check` and `pnpm labs` pass, regenerate INVENTORY.md, re-pin the toolchain bundle (see [Updating a unit](#updating-a-unit)) and commit everything together with the toolchain change.
+4. When `pnpm check` and `pnpm labs` pass, regenerate INVENTORY.md and labs/COVERAGE.md, run `pnpm test`, which asks for a lab for any item that the C library now provides, re-pin the toolchain bundle (see [Updating a unit](#updating-a-unit)) and commit everything together with the toolchain change.
 
 ## Removing a unit
 
@@ -206,7 +208,7 @@ When wasi-libc provides what a unit adds, `pnpm check` says so. Then:
 
 1. Delete the unit's folder, `units/<id>/`. If only some of its items are now provided, remove just those declarations, sources and test lines instead, and remove them from `provides`.
 2. In `inventory.ts`, set those items to `upstream: "provided"`.
-3. Run `pnpm check` and `pnpm check --markdown > INVENTORY.md`, update the unit table above, remove the unit from [CONFORMANCE.md](CONFORMANCE.md), note the removal in the [check log](UPSTREAM.md#check-log), and re-pin the toolchain bundle (see [Updating a unit](#updating-a-unit)).
+3. Run `pnpm check`, `pnpm check --markdown > INVENTORY.md` and `pnpm labs --markdown > labs/COVERAGE.md`, update the unit table above, remove the unit from [CONFORMANCE.md](CONFORMANCE.md), note the removal in the [check log](UPSTREAM.md#check-log), and re-pin the toolchain bundle (see [Updating a unit](#updating-a-unit)). The labs stay: they now show what the C library provides.
 4. Commit with the task ID of the toolchain upgrade.
 
 Programs need no change: they keep including the standard header and calling the standard function, which now comes from the C library.
@@ -217,7 +219,7 @@ When the last unit is gone, or the runtime no longer needs any of it:
 
 1. Remove the overlay from the runtime: the `standards`, `compileFlags` and `linkInputs` from `dist/manifest.json`, and the bundled `c23-compat/` files (WEB-02, WEB-05).
 2. Remove the CI steps `pnpm --filter @klisson/c23-compat check`, `crosscheck`, `accuracy` and `labs`, and the MPFR installation before them, in `.github/workflows/ci.yml`, and their rows in the root `AGENTS.md`.
-3. Remove the `./packages/c23-compat` reference in the root `tsconfig.json`, the `packages/c23-compat/INVENTORY.md` line in `.prettierignore` and the row in the root README's workspace layout.
+3. Remove the `./packages/c23-compat` reference in the root `tsconfig.json`, the `packages/c23-compat/INVENTORY.md` and `packages/c23-compat/labs/COVERAGE.md` lines in `.prettierignore` and the row in the root README's workspace layout.
 4. Delete `packages/c23-compat/` and run `pnpm install` to drop its dependencies from `pnpm-lock.yaml`.
 5. Search the repository for `c23-compat` and `c23compat`; nothing should remain.
 

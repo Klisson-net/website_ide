@@ -36,6 +36,7 @@ import {
   type InventoryItem,
   type Status,
 } from "../inventory.ts";
+import { markdownText } from "./markdown.ts";
 import { checkHeaderText, checkIncludeOrder, checkNames } from "./names.ts";
 import { STANDARDS, buildOverlay, type Overlay } from "./overlay.ts";
 import { buildProgram, runProbe } from "./probe.ts";
@@ -306,8 +307,6 @@ console.error(
 );
 
 if (process.argv.includes("--markdown")) {
-  // Shown verbatim: escape Markdown punctuation such as the underscores in __STDC_*.
-  const text = (value: string): string => value.replace(/[\\`*_<>|[\]]/g, (char) => `\\${char}`);
   const lines = [
     "# C23 library inventory",
     "",
@@ -324,7 +323,7 @@ if (process.argv.includes("--markdown")) {
     ...rows.map(({ item, upstream, overlay: status, unit }) => {
       const planned = item.plan ?? (isOptional(item) ? "optional" : "");
       const unitCell = unit === undefined ? "" : `[${unit.id}](units/${unit.id})`;
-      return `| \`<${item.header}>\` | ${text(item.id)} | ${upstream} | ${status} | ${unitCell} | ${planned} |`;
+      return `| \`<${item.header}>\` | ${markdownText(item.id)} | ${upstream} | ${status} | ${unitCell} | ${planned} |`;
     }),
   ];
   console.log(lines.join("\n"));

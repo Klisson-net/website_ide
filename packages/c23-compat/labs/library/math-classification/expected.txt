@@ -1,0 +1,11 @@
+value          zero   subnormal
+0              yes    no
+-0             yes    no
+1              no     no
+2.22507e-308   no     no
+5.56268e-309   no     yes
+4.94066e-324   no     yes
+signaling: NAN no, DBL_SNAN yes
+canonicalize(DBL_SNAN): a NaN yes, signaling no
+1.0 is canonical: yes
+iseqsig(0.0, -0.0): 1, iseqsig(1.0, NAN): 0

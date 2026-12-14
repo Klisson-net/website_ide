@@ -1,0 +1,5 @@
+float and double are IEC 60559 formats: yes
+DBL_NORM_MAX = 1.79769e+308, the same as DBL_MAX: yes
+INFINITY is above FLT_MAX: yes
+NAN differs from itself: yes
+DBL_SNAN differs from itself: yes

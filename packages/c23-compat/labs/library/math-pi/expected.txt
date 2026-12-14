@@ -1,0 +1,7 @@
+degrees  cos, sin of radians  cospi, sinpi of half-turns
+      0  (1, 0)               (1, 0)
+     90  (6.12323e-17, 1)     (0, 1)
+    180  (-1, 1.22465e-16)    (-1, 0)
+    270  (-1.83697e-16, -1)   (0, -1)
+tanpi(0.25) = 1, asinpi(1) = 0.5, acospi(0.5) = 0.333333, atanpi(1) = 0.25
+direction of (-1, 1): 0.75 half-turns, 135 degrees

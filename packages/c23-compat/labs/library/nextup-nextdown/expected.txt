@@ -1,0 +1,5 @@
+after 1: 1.0000000000000002, a step of 2.22045e-16, which is DBL_EPSILON: yes
+before 1: 0.99999999999999989
+after 1e16: 10000000000000002, a step of 2, so 1e16 + 1 = 10000000000000000
+after 0: 4.94066e-324, before 0: -4.94066e-324
+after the largest double: infinity

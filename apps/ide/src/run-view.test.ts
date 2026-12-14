@@ -9,12 +9,14 @@ import {
   cutNotices,
   downloadProgress,
   durationText,
+  fileLimitNotice,
   memoryText,
   outputBlocks,
   type OutputSegment,
   outputSegments,
   OutputText,
   progressText,
+  refusedText,
   sizeText,
   statusText,
 } from "./run-view";
@@ -29,7 +31,10 @@ const progress = (overrides: Partial<BundleProgress> = {}): BundleProgress => ({
 });
 const done = (outcome: RunOutcome): string => statusText({ kind: "done", outcome });
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
-const nothing = { output: [], counts: NO_OUTPUT };
+/** A program that ended by itself, with no output and no files. */
+const nothing = { output: [], counts: NO_OUTPUT, files: [], fileLimit: null };
+/** A program stopped from outside: its files went with its worker. */
+const stopped = { output: [], counts: NO_OUTPUT, files: null, fileLimit: null };
 
 describe("statusText", () => {
   it("says what each stage of a run is doing", () => {
@@ -64,19 +69,18 @@ describe("statusText", () => {
   });
 
   it("says how each kind of run ended", () => {
-    expect(
-      done({ kind: "exited", exitCode: 0, diagnostics: "", output: [], counts: NO_OUTPUT }),
-    ).toBe("Finished: exit code 0");
-    expect(
-      done({ kind: "exited", exitCode: 3, diagnostics: "", output: [], counts: NO_OUTPUT }),
-    ).toBe("Finished with exit code 3");
+    expect(done({ kind: "exited", exitCode: 0, diagnostics: "", ...nothing })).toBe(
+      "Finished: exit code 0",
+    );
+    expect(done({ kind: "exited", exitCode: 3, diagnostics: "", ...nothing })).toBe(
+      "Finished with exit code 3",
+    );
     expect(
       done({
         kind: "runtime-failure",
         message: "RuntimeError: unreachable",
         diagnostics: "",
-        output: [],
-        counts: NO_OUTPUT,
+        ...nothing,
       }),
     ).toBe("The program stopped with an error: RuntimeError: unreachable");
     expect(done({ kind: "build-failed", diagnostics: "main.c:1:1: error" })).toBe(
@@ -137,7 +141,7 @@ describe("statusText", () => {
     expect(done({ kind: "stopped", during: "compiling" })).toBe(
       "Stopped while compiling main.c. Press Run to start again.",
     );
-    expect(done({ kind: "stopped", during: "running", diagnostics: "", ...nothing })).toBe(
+    expect(done({ kind: "stopped", during: "running", diagnostics: "", ...stopped })).toBe(
       "Stopped the program before it finished. Press Run to start again.",
     );
   });
@@ -250,7 +254,7 @@ describe("limits (WEB-08)", () => {
       "Stopped compiling main.c: it took more than 60 seconds, the build time limit. Press Run to start again.",
     );
     expect(
-      done({ kind: "limit-exceeded", limit: "run-time", ms: 10_000, diagnostics: "", ...nothing }),
+      done({ kind: "limit-exceeded", limit: "run-time", ms: 10_000, diagnostics: "", ...stopped }),
     ).toBe(
       "Stopped the program: it ran for more than 10 seconds, its time limit. Press Run to start again.",
     );
@@ -481,5 +485,53 @@ describe("OutputText", () => {
 
     expect(before).toEqual([{ stream: "stdout", text: "a" }]);
     expect(text.segments()).toEqual([{ stream: "stdout", text: "ab" }]);
+  });
+});
+
+describe("capabilities and files (WEB-09)", () => {
+  const sockets = (name: string) =>
+    ({ module: "wasi_snapshot_preview1", name, kind: "function", capability: "network" }) as const;
+
+  it("says why a program was not started, in words and by import", () => {
+    expect(
+      done({
+        kind: "refused",
+        imports: [sockets("sock_recv"), sockets("sock_send")],
+        diagnostics: "",
+        ...nothing,
+      }),
+    ).toBe(
+      "The program was not started: it asks for network access, which programs running in this browser are not given (sock_recv, sock_send). Remove what needs it, then press Run again.",
+    );
+  });
+
+  it("names each capability once, and imports from other modules with their module", () => {
+    expect(
+      refusedText([
+        sockets("sock_send"),
+        { module: "env", name: "fetch", kind: "function", capability: "unknown" },
+        { module: "wasi", name: "thread-spawn", kind: "function", capability: "threads" },
+        sockets("sock_accept"),
+        {
+          module: "wasi_snapshot_preview1",
+          name: "proc_raise",
+          kind: "function",
+          capability: "signals",
+        },
+      ]),
+    ).toBe(
+      "The program was not started: it asks for network access, functions from outside the C library, threads, and signals, which programs running in this browser are not given (sock_send, env.fetch, wasi.thread-spawn, sock_accept, proc_raise). Remove what needs it, then press Run again.",
+    );
+  });
+
+  it("says which file limit the program reached and what failed", () => {
+    const limits = { files: 64 * 1024 * 1024, fileCount: 10_000 };
+
+    expect(fileLimitNotice("files", limits)).toBe(
+      "The program's files reached their 64 MiB limit: writes past it failed with “No space left on device” (ENOSPC).",
+    );
+    expect(fileLimitNotice("fileCount", limits)).toBe(
+      "The program's folder reached its limit of 10,000 files and folders: creating more failed with “No space left on device” (ENOSPC).",
+    );
   });
 });

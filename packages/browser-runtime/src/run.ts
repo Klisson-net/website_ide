@@ -3,37 +3,46 @@
  * thread calls it: the runner worker in the browser, Node.js in tests.
  *
  * The program gets its name as its only argument, no environment variables,
- * the standard input it is given and no files or directories. Its standard
- * output and error are captured apart, each up to a limit (WEB-07, see
- * streams.ts). Only the `wasi_snapshot_preview1` functions and the program's
- * memory are offered: a module that imports anything else fails to
- * instantiate.
+ * the standard input it is given and one directory, `/`, holding the run's
+ * input files (WEB-09, virtual-files.ts). Its standard output and error are
+ * captured apart, each up to a limit (WEB-07, see streams.ts).
+ *
+ * Before it starts, its imports are checked (WEB-09, capabilities.ts): a
+ * program that asks for anything beyond its memory and the granted WASI
+ * functions is refused, and the import object holds nothing else anyway
+ * (host.ts).
  *
  * The program's memory and output are limited from outside it (WEB-08): its
  * memory is created here with the run's memory limit as its maximum size
  * (memory.ts), and the write that would take its output past the output
- * limit stops it (streams.ts). Its running time cannot be limited from the
- * thread it runs in: BrowserRuntime does that by terminating the runner
- * worker. Checking imports before instantiation and virtual files are WEB-09.
+ * limit stops it (streams.ts). Its files are limited the same way, by the
+ * directory that holds them (file-system.ts). Its running time cannot be
+ * limited from the thread it runs in: BrowserRuntime does that by
+ * terminating the runner worker.
  */
-import { WASI, wasi as wasiDefs } from "@bjorn3/browser_wasi_shim";
+import { refusedImports, type RefusedImport } from "./capabilities.ts";
+import { VirtualFileSystem } from "./file-system.ts";
+import { WasiHost } from "./host.ts";
 import { runLimits, type RunLimits } from "./limits.ts";
-import { MEMORY_IMPORT, programMemory } from "./memory.ts";
+import { programMemory } from "./memory.ts";
 import { PROGRAM_NAME } from "./profile.ts";
 import {
   InputFd,
   OutputCapture,
   OutputLimitExceeded,
-  StreamFd,
   type CaptureListener,
   type OutputChunk,
   type StreamCounts,
 } from "./streams.ts";
+import { checkVirtualFiles, type FilesAfterRun, type VirtualFile } from "./virtual-files.ts";
 
 export type { OutputChunk } from "./streams.ts";
 
-/** What every result of a program carries: its kept output and how much it wrote. */
-interface ProgramOutput {
+/**
+ * What every result of a program carries: its kept output, how much it
+ * wrote, and its directory as the program left it (`files`, `fileLimit`).
+ */
+interface ProgramOutput extends FilesAfterRun {
   /** The kept output, in the order it was written. */
   readonly output: readonly OutputChunk[];
   /** How much was written to each stream and how much was kept. */
@@ -69,13 +78,25 @@ export type RunResult =
       readonly limit: "memory";
       readonly bytes: number;
       readonly neededBytes: number;
-    } & ProgramOutput);
+    } & ProgramOutput)
+  /**
+   * The program asks for something no program is given (WEB-09): `imports`
+   * lists every import the runner refused, with the capability it belongs
+   * to. It did not start, so it wrote nothing and its files are the input
+   * files.
+   */
+  | ({ readonly kind: "refused"; readonly imports: readonly RefusedImport[] } & ProgramOutput);
 
 export interface ProgramOptions {
   /** The program's standard input, read as given; empty by default. */
   readonly stdin?: Uint8Array;
   /**
-   * Overrides DEFAULT_RUN_LIMITS. The output and memory limits apply here;
+   * The files in the program's directory when it starts; none by default.
+   * They are copied: the program's changes never reach these arrays.
+   */
+  readonly files?: readonly VirtualFile[];
+  /**
+   * Overrides DEFAULT_RUN_LIMITS. The output, memory and file limits apply here;
    * `stdin` is checked by the caller (see BrowserRuntime.run), and the time
    * limits only by BrowserRuntime, which can terminate the thread.
    */
@@ -91,26 +112,28 @@ export const describeError = (error: unknown): string =>
 /**
  * Runs `wasm`, a program built with the profile (profile.ts), to its end, or
  * until it writes past its output limit. Rejects with a RangeError for an
- * invalid limit; every other failure is a result.
+ * invalid limit and a VirtualFilesError (a RangeError) for input files that
+ * break the rules or the file limits; every other failure is a result.
  */
 export async function runProgram(
   wasm: Uint8Array,
   options: ProgramOptions = {},
 ): Promise<RunResult> {
-  const { stdin = new Uint8Array(0), onOutput } = options;
+  const { stdin = new Uint8Array(0), files = [], onOutput } = options;
   const limits = runLimits(options.limits);
+  checkVirtualFiles(files, limits);
   const capture = new OutputCapture(limits, onOutput);
-  const ended = (): ProgramOutput => ({ output: capture.chunks, counts: capture.counts });
-  const wasi = new WASI(
-    [PROGRAM_NAME],
-    [],
-    [new InputFd(stdin), capture.fd("stdout"), capture.fd("stderr")],
-    // Without this, the shim logs every WASI call to the console.
-    { debug: false },
-  );
-  gatherWrites(wasi);
+  const directory = new VirtualFileSystem(files, limits);
+  const ended = (): ProgramOutput => ({
+    output: capture.chunks,
+    counts: capture.counts,
+    files: directory.files(),
+    fileLimit: directory.limitReached,
+  });
   try {
     const module = await WebAssembly.compile(wasm as BufferSource);
+    const refused = refusedImports(module);
+    if (refused.length > 0) return { kind: "refused", imports: refused, ...ended() };
     const memory = programMemory(wasm, limits.memory);
     if (memory.kind === "too-large") {
       const { neededBytes } = memory;
@@ -122,11 +145,10 @@ export async function runProgram(
         ...ended(),
       };
     }
-    const instance = await WebAssembly.instantiate(module, {
-      [MEMORY_IMPORT.module]: { [MEMORY_IMPORT.name]: memory.memory },
-      wasi_snapshot_preview1: wasi.wasiImport,
-    });
-    const exitCode = wasi.start(instance as unknown as Parameters<typeof wasi.start>[0]);
+    const stdio = [new InputFd(stdin), capture.fd("stdout"), capture.fd("stderr")] as const;
+    const host = new WasiHost([PROGRAM_NAME], stdio, directory, memory.memory);
+    const instance = await WebAssembly.instantiate(module, host.imports);
+    const exitCode = host.start(instance);
     return { kind: "exited", exitCode, ...ended() };
   } catch (error) {
     if (error instanceof OutputLimitExceeded) {
@@ -134,52 +156,4 @@ export async function runProgram(
     }
     return { kind: "runtime-failure", message: describeError(error), ...ended() };
   }
-}
-
-/**
- * Makes each `fd_write` call one write. The shim hands each part of a
- * gathered write (an iovec) to the file descriptor on its own, and wasi-libc
- * writes a line of standard output as two parts, the buffered text and the
- * newline, so the program's output would arrive in twice as many pieces as
- * it wrote. Joined, a line is one chunk, as one `write` on a real system is.
- *
- * A standard stream is given the write's length and copies only the bytes it
- * keeps (StreamFd), so the runner never holds more of the program's output
- * than the limits allow, however large the write (WEB-08).
- */
-function gatherWrites(wasi: WASI): void {
-  wasi.wasiImport.fd_write = (
-    fd: number,
-    iovsPtr: number,
-    iovsLen: number,
-    nwrittenPtr: number,
-  ): number => {
-    const target = wasi.fds[fd];
-    if (target === undefined) return wasiDefs.ERRNO_BADF;
-    const { buffer } = wasi.inst.exports.memory;
-    const view = new DataView(buffer);
-    const memory = new Uint8Array(buffer);
-    const parts = wasiDefs.Ciovec.read_bytes_array(view, iovsPtr, iovsLen);
-    let length = 0;
-    for (const part of parts) {
-      if (part.buf + part.buf_len > memory.length) return wasiDefs.ERRNO_FAULT;
-      length += part.buf_len;
-    }
-    // A copy: the file descriptor may keep it after the program's memory changes.
-    const copy = (count: number): Uint8Array => {
-      const data = new Uint8Array(count);
-      let offset = 0;
-      for (const part of parts) {
-        if (offset === count) break;
-        const take = Math.min(part.buf_len, count - offset);
-        data.set(memory.subarray(part.buf, part.buf + take), offset);
-        offset += take;
-      }
-      return data;
-    };
-    const { ret, nwritten } =
-      target instanceof StreamFd ? target.write(length, copy) : target.fd_write(copy(length));
-    view.setUint32(nwrittenPtr, nwritten, true);
-    return ret;
-  };
 }

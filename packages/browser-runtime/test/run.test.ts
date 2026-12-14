@@ -49,8 +49,9 @@ describe("runProgram", () => {
       await program("#include <stdlib.h>\nint main(void) { exit(4); }\n"),
     );
 
-    expect(returned).toEqual({ kind: "exited", exitCode: 3, output: [], counts: NO_OUTPUT });
-    expect(exited).toEqual({ kind: "exited", exitCode: 4, output: [], counts: NO_OUTPUT });
+    const nothing = { output: [], counts: NO_OUTPUT, files: [], fileLimit: null };
+    expect(returned).toEqual({ kind: "exited", exitCode: 3, ...nothing });
+    expect(exited).toEqual({ kind: "exited", exitCode: 4, ...nothing });
   });
 
   it("keeps standard output and error apart, in the order the program wrote them", async () => {
@@ -149,17 +150,21 @@ describe("runProgram", () => {
     });
   });
 
-  it("offers nothing but WASI and the memory: a module importing anything else cannot start", async () => {
-    const otherModule = await runProgram(importingModule("js", "f"));
-    const besideTheMemory = await runProgram(importingModule("env", "f"));
-    const unknownFunction = await runProgram(importingModule("wasi_snapshot_preview1", "nope"));
+  it("offers nothing but WASI and the memory: a module importing anything else is refused (WEB-09)", async () => {
+    const refused = (module: string, name: string): unknown => ({
+      kind: "refused",
+      imports: [{ module, name, kind: "function", capability: "unknown" }],
+      output: [],
+      counts: NO_OUTPUT,
+      files: [],
+      fileLimit: null,
+    });
 
-    expect(otherModule).toMatchObject({ kind: "runtime-failure", output: [] });
-    expect(otherModule.kind === "runtime-failure" && otherModule.message).toMatch(/^TypeError: /);
-    for (const refused of [besideTheMemory, unknownFunction]) {
-      expect(refused).toMatchObject({ kind: "runtime-failure", output: [] });
-      expect(refused.kind === "runtime-failure" && refused.message).toMatch(/^LinkError: /);
-    }
+    await expect(runProgram(importingModule("js", "f"))).resolves.toEqual(refused("js", "f"));
+    await expect(runProgram(importingModule("env", "f"))).resolves.toEqual(refused("env", "f"));
+    await expect(runProgram(importingModule("wasi_snapshot_preview1", "nope"))).resolves.toEqual(
+      refused("wasi_snapshot_preview1", "nope"),
+    );
   });
 
   it("reports bytes that are not WebAssembly as a runtime failure", async () => {
@@ -436,6 +441,8 @@ describe("runProgram: the memory limit (WEB-08)", () => {
       neededBytes: needed,
       output: [],
       counts: NO_OUTPUT,
+      files: [],
+      fileLimit: null,
     });
     expect(seen).toEqual([]);
     expect(started).toMatchObject({ kind: "exited", exitCode: 0 });

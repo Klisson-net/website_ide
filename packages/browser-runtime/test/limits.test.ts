@@ -6,7 +6,7 @@ import { DEFAULT_STREAM_LIMITS, MAX_STREAM_LIMIT } from "../src/streams.ts";
 const MIB = 1024 * 1024;
 
 describe("runLimits", () => {
-  it("defaults to 120 s to build, 30 s to run, 512 MiB of memory and 50 MB of output", () => {
+  it("defaults to 120 s to build, 30 s to run, 512 MiB of memory, 50 MB of output and 64 MiB in 10,000 files", () => {
     expect(runLimits()).toEqual({
       stdin: MIB,
       stdout: MIB,
@@ -15,6 +15,8 @@ describe("runLimits", () => {
       runTime: 30_000,
       memory: 512 * MIB,
       output: 50_000_000,
+      files: 64 * MIB,
+      fileCount: 10_000,
     });
     expect(DEFAULT_RUN_LIMITS).toEqual(runLimits());
     // The stream limits are WEB-07's, unchanged.
@@ -40,6 +42,8 @@ describe("runLimits", () => {
       // All a 32-bit WebAssembly program can address.
       memory: 4 * 1024 * MIB,
       output: 1024 * MIB,
+      files: 1024 * MIB,
+      fileCount: 100_000,
     });
     expect(runLimits(MAX_RUN_LIMITS)).toEqual(MAX_RUN_LIMITS);
   });

@@ -6,6 +6,7 @@ import type { BundleErrorCode, BundleProgress } from "@klisson/toolchain";
 import type { RunLimits } from "./limits.ts";
 import type { RunResult } from "./run.ts";
 import type { OutputChunk, StreamCounts } from "./streams.ts";
+import type { VirtualFile } from "./virtual-files.ts";
 
 /** Page to compiler worker: build one C file. */
 export interface BuildRequest {
@@ -52,9 +53,11 @@ export interface RunRequest {
   readonly wasm: Uint8Array;
   /** Standard input, already checked against `limits.stdin`. */
   readonly stdin: Uint8Array;
+  /** The files in the program's directory when it starts, already checked against the file limits. */
+  readonly files: readonly VirtualFile[];
   /**
-   * The run's limits, already checked. The runner applies the output and
-   * memory limits; the page applies the time limits by terminating it.
+   * The run's limits, already checked. The runner applies the output,
+   * memory and file limits; the page applies the time limits by terminating it.
    */
   readonly limits: RunLimits;
 }
@@ -66,7 +69,11 @@ export type ProgramEnded = RunResult extends infer Result
     : never
   : never;
 
-/** `result` without its output, for the "ran" message; every other field is kept. */
+/**
+ * `result` without its output, for the "ran" message; every other field is
+ * kept. Its files' buffers are the runner's own copies, so the runner can
+ * transfer them (`transferables`).
+ */
 export function programEnded(result: RunResult): ProgramEnded {
   const ended: Record<string, unknown> = { ...result };
   delete ended["output"];
@@ -86,5 +93,13 @@ export type RunnerMessage =
       readonly chunks: readonly OutputChunk[];
       readonly counts: StreamCounts;
     }
-  /** The program ended. Every "output" message was sent before this one. */
+  /**
+   * The program ended, leaving its directory as `result.files`. Every
+   * "output" message was sent before this one.
+   */
   | { readonly kind: "ran"; readonly runId: number; readonly result: ProgramEnded };
+
+/** The buffers a "ran" message can hand over instead of copying: those of the program's files. */
+export function transferables(ended: ProgramEnded): ArrayBuffer[] {
+  return ended.files.map((file) => file.data.buffer as ArrayBuffer);
+}

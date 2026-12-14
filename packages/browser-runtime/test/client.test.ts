@@ -59,7 +59,9 @@ const wasm = new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
 const hello = new TextEncoder().encode('int main(void) { puts("hi"); }\n');
 const hi = { stream: "stdout", bytes: new TextEncoder().encode("hi\n") } as const;
 const afterHi: StreamCounts = { stdout: { written: 3, kept: 3 }, stderr: { written: 0, kept: 0 } };
-const exited: ProgramEnded = { kind: "exited", exitCode: 0, counts: afterHi };
+/** A program that left no files: none were given, and it wrote none. */
+const NO_FILES = { files: [], fileLimit: null } as const;
+const exited: ProgramEnded = { kind: "exited", exitCode: 0, counts: afterHi, ...NO_FILES };
 
 /** A compiler that downloads, starts, compiles and succeeds; and a runner that exits. */
 function setup(
@@ -115,7 +117,14 @@ describe("BrowserRuntime", () => {
       { kind: "build", runId: 1, bundleBaseUrl: "https://ide.example/toolchain/", source: hello },
     ]);
     expect(runners[0]?.posted).toEqual([
-      { kind: "run", runId: 1, wasm, stdin: new Uint8Array(0), limits: DEFAULT_RUN_LIMITS },
+      {
+        kind: "run",
+        runId: 1,
+        wasm,
+        stdin: new Uint8Array(0),
+        files: [],
+        limits: DEFAULT_RUN_LIMITS,
+      },
     ]);
     expect(runners[0]?.terminated).toBe(true);
     expect(compilers[0]?.terminated).toBe(false);
@@ -199,6 +208,7 @@ describe("BrowserRuntime", () => {
       kind: "runtime-failure",
       message: "RuntimeError: unreachable",
       counts: NO_OUTPUT,
+      ...NO_FILES,
     };
     const { runtime } = setup(undefined, (request, worker) => {
       worker.send({ kind: "ran", runId: request.runId, result: trapped });
@@ -341,6 +351,8 @@ describe("BrowserRuntime: stopping a run", () => {
       diagnostics: "a warning\n",
       output: [],
       counts: NO_OUTPUT,
+      files: null,
+      fileLimit: null,
     });
     expect(runners[0]?.terminated).toBe(true);
     expect(runners[0]?.onmessage).toBeNull();
@@ -394,6 +406,8 @@ describe("BrowserRuntime: stopping a run", () => {
       diagnostics: "a warning\n",
       output: [],
       counts: NO_OUTPUT,
+      files: null,
+      fileLimit: null,
     });
     expect(runners).toHaveLength(0);
     expect(compilers[0]?.terminated).toBe(false);
@@ -481,6 +495,7 @@ describe("BrowserRuntime: standard input and output (WEB-07)", () => {
         runId: 1,
         wasm,
         stdin,
+        files: [],
         limits: { ...DEFAULT_RUN_LIMITS, stdout: 10 },
       },
     ]);
@@ -526,7 +541,7 @@ describe("BrowserRuntime: standard input and output (WEB-07)", () => {
       worker.send({
         kind: "ran",
         runId,
-        result: { kind: "exited", exitCode: 0, counts: counts(3, 2) },
+        result: { kind: "exited", exitCode: 0, counts: counts(3, 2), ...NO_FILES },
       });
     });
     const batches: unknown[] = [];
@@ -562,6 +577,8 @@ describe("BrowserRuntime: standard input and output (WEB-07)", () => {
       diagnostics: "a warning\n",
       output: [hi],
       counts: afterHi,
+      files: null,
+      fileLimit: null,
     });
     expect(batches).toHaveLength(1);
     expect(runners[0]?.terminated).toBe(true);
@@ -575,7 +592,11 @@ describe("BrowserRuntime: standard input and output (WEB-07)", () => {
     const { runtime } = setup(undefined, (request, worker) => {
       const { runId } = request;
       worker.send({ kind: "output", runId, chunks: [hi], counts: afterHi });
-      worker.send({ kind: "ran", runId, result: { kind: "exited", exitCode: 0, counts: cut } });
+      worker.send({
+        kind: "ran",
+        runId,
+        result: { kind: "exited", exitCode: 0, counts: cut, ...NO_FILES },
+      });
     });
 
     await expect(runtime.run(hello, { limits: { stdout: 3 } })).resolves.toMatchObject({
@@ -591,7 +612,7 @@ describe("BrowserRuntime: standard input and output (WEB-07)", () => {
       worker.send({
         kind: "ran",
         runId,
-        result: { kind: "exited", exitCode: 0, counts: NO_OUTPUT },
+        result: { kind: "exited", exitCode: 0, counts: NO_OUTPUT, ...NO_FILES },
       });
     });
 
@@ -636,6 +657,8 @@ describe("BrowserRuntime: limits (WEB-08)", () => {
       diagnostics: "a warning\n",
       output: [hi],
       counts: afterHi,
+      files: null,
+      fileLimit: null,
     });
     // Its runner worker was terminated, as Stop does; the compiler stays.
     expect(runners[0]?.terminated).toBe(true);
@@ -765,6 +788,7 @@ describe("BrowserRuntime: limits (WEB-08)", () => {
         runId: 1,
         wasm,
         stdin: new Uint8Array(0),
+        files: [],
         limits: { ...DEFAULT_RUN_LIMITS, output: 5, memory: 2 * 65_536, runTime: 7 },
       },
     ]);
@@ -776,6 +800,7 @@ describe("BrowserRuntime: limits (WEB-08)", () => {
       limit: "output",
       bytes: 3,
       counts: afterHi,
+      ...NO_FILES,
     };
     const { runtime } = setup(undefined, (request, worker) => {
       worker.send({ kind: "output", runId: request.runId, chunks: [hi], counts: afterHi });
@@ -796,6 +821,7 @@ describe("BrowserRuntime: limits (WEB-08)", () => {
       bytes: 65_536,
       neededBytes: 17 * 65_536,
       counts: NO_OUTPUT,
+      ...NO_FILES,
     };
     const { runtime } = setup(undefined, (request, worker) => {
       worker.send({ kind: "ran", runId: request.runId, result: refused });
@@ -820,5 +846,91 @@ describe("BrowserRuntime: limits (WEB-08)", () => {
     await expect(runtime.run(hello, { limits })).rejects.toThrow(RangeError);
     expect(compilers).toHaveLength(0);
     expect(runtime.busy).toBe(false);
+  });
+});
+
+describe("BrowserRuntime: files and capabilities (WEB-09)", () => {
+  const input = { path: "data/in.txt", data: new TextEncoder().encode("3 4\n") };
+  const output = { path: "out.txt", data: new TextEncoder().encode("7\n") };
+
+  it("gives the runner the input files and passes on the files the program left", async () => {
+    const left: ProgramEnded = {
+      kind: "exited",
+      exitCode: 0,
+      counts: NO_OUTPUT,
+      files: [input, output],
+      fileLimit: "files",
+    };
+    const { runtime, runners } = setup(undefined, (request, worker) => {
+      worker.send({ kind: "ran", runId: request.runId, result: left });
+    });
+
+    const outcome = await runtime.run(hello, { files: [input], limits: { files: 100 } });
+
+    expect(runners[0]?.posted).toMatchObject([{ kind: "run", files: [input] }]);
+    expect(outcome).toEqual({ ...left, diagnostics: "a warning\n", output: [] });
+  });
+
+  it("refuses input files that break the rules or the limits before starting any worker", async () => {
+    const { runtime, compilers } = setup();
+
+    await expect(
+      runtime.run(hello, { files: [{ path: "../in.txt", data: new Uint8Array(0) }] }),
+    ).rejects.toMatchObject({ name: "VirtualFilesError", code: "invalid-path" });
+    await expect(runtime.run(hello, { files: [input], limits: { files: 3 } })).rejects.toThrow(
+      RangeError,
+    );
+    await expect(
+      runtime.run(hello, { files: [input], limits: { fileCount: 1 } }),
+    ).rejects.toMatchObject({ code: "file-count-limit" });
+    expect(compilers).toHaveLength(0);
+    expect(runtime.busy).toBe(false);
+  });
+
+  it("passes on a program refused for what it imports", async () => {
+    const refused: ProgramEnded = {
+      kind: "refused",
+      imports: [
+        {
+          module: "wasi_snapshot_preview1",
+          name: "sock_send",
+          kind: "function",
+          capability: "network",
+        },
+      ],
+      counts: NO_OUTPUT,
+      ...NO_FILES,
+    };
+    const { runtime } = setup(undefined, (request, worker) => {
+      worker.send({ kind: "ran", runId: request.runId, result: refused });
+    });
+
+    await expect(runtime.run(hello)).resolves.toEqual({
+      ...refused,
+      diagnostics: "a warning\n",
+      output: [],
+    });
+  });
+
+  it("has no files for a program stopped from outside: they went with its worker", async () => {
+    const { runtime } = setup(undefined, (request, worker) => {
+      worker.send({ kind: "output", runId: request.runId, chunks: [hi], counts: afterHi });
+    });
+    const stop = new AbortController();
+
+    const outcome = runtime.run(hello, {
+      files: [input],
+      signal: stop.signal,
+      onOutput: () => {
+        stop.abort();
+      },
+    });
+
+    await expect(outcome).resolves.toMatchObject({
+      kind: "stopped",
+      during: "running",
+      files: null,
+      fileLimit: null,
+    });
   });
 });

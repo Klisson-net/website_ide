@@ -1,0 +1,4 @@
+alignment of buffer + 1 to buffer + 8: 1 2 1 4 1 2 1 8
+buffer: aligned path, buffer + 8: unaligned path
+a null pointer: 0
+malloc(64) aligned for max_align_t: yes

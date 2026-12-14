@@ -1,0 +1,4 @@
+{
+  "title": "free_sized and free_aligned_sized: give the size of the memory you free",
+  "library": ["free_sized", "free_aligned_sized"]
+}

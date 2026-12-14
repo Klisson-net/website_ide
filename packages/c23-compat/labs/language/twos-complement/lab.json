@@ -1,0 +1,5 @@
+{
+  "title": "Two's complement: the one representation of signed integers",
+  "language": ["twos-complement"],
+  "library": ["BITINT_MAXWIDTH and *_WIDTH in <limits.h>", "*_WIDTH in <stdint.h>"]
+}

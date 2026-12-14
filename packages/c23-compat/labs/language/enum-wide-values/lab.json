@@ -1,0 +1,4 @@
+{
+  "title": "Enumeration constants beyond the range of int",
+  "language": ["enum-wide-values"]
+}

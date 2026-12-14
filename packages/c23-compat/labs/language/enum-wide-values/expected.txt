@@ -1,0 +1,4 @@
+may_share = 4294967296, may_delete = 68719476736
+may_read | may_share = 4294967297
+may_read has type enum permission
+one has type int

@@ -1,0 +1,6 @@
+255uwb has type unsigned _BitInt(8), 1wb has type _BitInt(2)
+counter + 1uwb = 0, of type unsigned _BitInt(4)
+counter + 1 = 16, of type int
+BITINT_MAXWIDTH >= ULLONG_WIDTH: yes
+30! = 265252859812191058636308480000000
+2^100 = 1267650600228229401496703205376

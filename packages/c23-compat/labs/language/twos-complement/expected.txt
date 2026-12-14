@@ -1,0 +1,9 @@
+INT_MIN == -INT_MAX - 1: yes
+INT_WIDTH == UINT_WIDTH: yes
+INT_MAX == UINT_MAX / 2: yes
+-1 & 0xFF = 255, -2 & 0xFF = 254
+the byte of (int8_t)-5 is 0xFB
+int8_t: 8 bits, -128 to 127
+int16_t: 16 bits, -32768 to 32767
+int32_t: 32 bits, -2147483648 to 2147483647
+int64_t: 64 bits, -9223372036854775808 to 9223372036854775807

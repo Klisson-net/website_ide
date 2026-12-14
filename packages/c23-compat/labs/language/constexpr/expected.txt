@@ -1,0 +1,5 @@
+squares: 0 1 4 9
+4 is the table size, 9 is something else
+degrees per radian: 57.2958
+start_row = 1
+max_level = 255, one_half = 0.5

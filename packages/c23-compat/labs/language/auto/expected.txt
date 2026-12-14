@@ -1,0 +1,9 @@
+ratio: double
+length: size_t
+word: char *
+print: a pointer to a function like printf
+counter: int, now 11
+after SWAP: left = 2.5, right = 1.25
+2: gamma
+1: beta
+0: alpha

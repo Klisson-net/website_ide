@@ -1,0 +1,4 @@
+sum(3, 10, 20, 30) = 60
+sum(0) = 0
+red, green, blue
+[log] 2 + 2 = 4

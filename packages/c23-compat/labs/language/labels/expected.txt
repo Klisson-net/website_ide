@@ -1,0 +1,6 @@
+0 1 4 9 16
+zero
+one
+two
+3 is many
+succeeded after 3 attempts

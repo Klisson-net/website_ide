@@ -195,7 +195,13 @@ export const LANGUAGE_FEATURES: readonly LanguageFeature[] = [
     group: "declarations",
     clause: "6.7.2",
     papers: ["N3018", "N3006"],
-    support: SUPPORTED,
+    support: {
+      status: "supported",
+      note:
+        "Clang 21 does not accept a member of a constexpr structure, such as origin.y, in an " +
+        "integer constant expression (C23 6.6), only in initializers: LLVM issue 178349, " +
+        "fixed after Clang 21.",
+    },
   },
   {
     id: "empty-initializer",

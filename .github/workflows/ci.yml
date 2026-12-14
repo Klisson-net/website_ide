@@ -41,6 +41,9 @@ jobs:
       # correctly. MPFR is only a test tool: none of it goes into the overlay.
       - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libmpfr-dev
       - run: pnpm --filter @klisson/c23-compat accuracy
+      # Builds every C23 lab as strict C23 with the module and compares what it
+      # prints with its expected output: the C23 example suite (labs/README.md).
+      - run: pnpm --filter @klisson/c23-compat labs
 
   # The job keeps its name: the "main: require CI" ruleset requires this check.
   web:

@@ -152,7 +152,10 @@ export const LANGUAGE_FEATURES: readonly LanguageFeature[] = [
       status: "supported",
       note:
         "Clang 21 supports most of it; its status page lists open questions about " +
-        "attributes and extensions, so some definitions may be accepted or rejected wrongly.",
+        "attributes and extensions, so some definitions may be accepted or rejected wrongly. " +
+        'The pinned build, which checks its assertions, crashes ("Implicit cast types must be ' +
+        'compatible", LLVM issue 174283) when a structure value is copied between two ' +
+        "definitions from different scopes; pointers between them work.",
     },
   },
   {

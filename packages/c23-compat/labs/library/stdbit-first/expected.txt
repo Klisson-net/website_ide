@@ -1,0 +1,4 @@
+slots taken: 2 4 5 6 7, then none is free: 11111111
+events handled: 2 5 14
+00110100: first 1 from the left at position 3 (bit 5), first 0 at position 1 (bit 7)
+first 1 of 0: 0, first 0 of 255: 0

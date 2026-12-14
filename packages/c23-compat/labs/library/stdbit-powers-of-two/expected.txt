@@ -1,0 +1,8 @@
+powers of 2 up to 16: 1 2 4 8 16
+  0: width 0, floor 0, ceil 1
+  1: width 1, floor 1, ceil 1
+  5: width 3, floor 4, ceil 8
+ 64: width 7, floor 64, ceil 64
+100: width 7, floor 64, ceil 128
+room for 100 entries: capacity 128, entry 1000 goes to slot 104
+ceil of 200 in a uint8_t: 0

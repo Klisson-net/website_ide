@@ -1,0 +1,12 @@
+{
+  "title": "<stdbit.h>: count the 1 and 0 bits of an unsigned integer",
+  "library": [
+    "<stdbit.h>",
+    "stdc_count_ones",
+    "stdc_count_zeros",
+    "stdc_leading_ones",
+    "stdc_leading_zeros",
+    "stdc_trailing_ones",
+    "stdc_trailing_zeros"
+  ]
+}

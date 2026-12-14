@@ -1,0 +1,4 @@
+{
+  "title": "exp10, exp2m1, exp10m1, logp1, log2p1 and log10p1: powers and logarithms near 1",
+  "library": ["exp10", "exp2m1", "exp10m1", "logp1", "log2p1", "log10p1"]
+}

@@ -1,0 +1,13 @@
+{
+  "title": "fmaximum, fminimum and their _mag and _num versions: the IEEE 754 maximum and minimum",
+  "library": [
+    "fmaximum",
+    "fminimum",
+    "fmaximum_mag",
+    "fminimum_mag",
+    "fmaximum_num",
+    "fminimum_num",
+    "fmaximum_mag_num",
+    "fminimum_mag_num"
+  ]
+}

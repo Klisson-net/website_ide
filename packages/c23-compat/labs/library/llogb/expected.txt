@@ -1,0 +1,11 @@
+llogb(1) = 0
+llogb(1024) = 10
+llogb(1000) = 9
+llogb(0.1) = -4
+llogb(-3) = 1
+llogb(2.22507e-308) = -1022
+llogb(4.94066e-324) = -1074
+1000 = 1.953125 x 2^9
+llogb(0) is FP_LLOGB0: yes
+llogb(NAN) is FP_LLOGBNAN: yes
+llogb(INFINITY) is LONG_MAX: yes

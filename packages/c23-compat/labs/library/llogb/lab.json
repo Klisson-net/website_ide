@@ -1,0 +1,4 @@
+{
+  "title": "llogb: the binary exponent of a floating value, with FP_LLOGB0 and FP_LLOGBNAN",
+  "library": ["llogb", "FP_LLOGB0, FP_LLOGBNAN"]
+}

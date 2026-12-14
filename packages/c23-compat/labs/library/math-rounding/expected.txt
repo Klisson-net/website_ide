@@ -1,0 +1,7 @@
+0.5 + 1.5 + 2.5 + 3.5 = 8, rounded with round: 10, with roundeven: 8
+-2.5 rounded up: -2, down: -3, toward zero: -2, to nearest: -3 or -2 (even)
+100.4 as an int8_t: 100
+127.5 does not fit in an int8_t
+-128.4 as an int8_t: -128
+ufromfp(255.4, ..., 8) = 255, ufromfp(-3, ..., 8) does not fit
+fromfpx(2.5, FP_INT_TONEAREST, 8) = 2, ufromfpx(2.5, FP_INT_UPWARD, 8) = 3

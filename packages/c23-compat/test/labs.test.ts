@@ -6,9 +6,13 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { INVENTORY } from "../inventory.ts";
 import { LANGUAGE_FEATURES } from "../language.ts";
+import { coverageMarkdown, labCoverage } from "../scripts/coverage.ts";
 import { LABS_DIR, loadLabs, type Lab } from "../scripts/load-labs.ts";
+import { markdownText } from "../scripts/markdown.ts";
+import { loadUnits } from "../scripts/units.ts";
 
 const labs = loadLabs();
+const units = loadUnits();
 const sources = (lab: Lab): string[] => [
   lab.source,
   ...[...lab.failTests.values()].map((test) => test.source),
@@ -63,27 +67,79 @@ describe("labs", () => {
     }
   });
 
-  it("show only language features that language.ts lists as supported", () => {
-    const supported = new Set(
-      LANGUAGE_FEATURES.filter((feature) => feature.support.status === "supported").map(
-        (feature) => feature.id,
-      ),
-    );
-    for (const lab of labs) {
-      expect(
-        lab.language.filter((id) => !supported.has(id)),
-        lab.id,
-      ).toEqual([]);
-    }
+  it("cover every C23 feature and item that the toolchain or a unit provides, and claim nothing else", () => {
+    expect(labCoverage(labs, units).problems).toEqual([]);
   });
 
-  it("show only library items that inventory.ts lists", () => {
-    const items = new Set(INVENTORY.map((item) => item.id));
-    for (const lab of labs) {
-      expect(
-        lab.library.filter((id) => !items.has(id)),
-        lab.id,
-      ).toEqual([]);
+  it("are listed in labs/COVERAGE.md as `pnpm labs --markdown` prints it", () => {
+    // Regenerate with `pnpm labs --markdown > labs/COVERAGE.md`.
+    expect(readFileSync(join(LABS_DIR, "COVERAGE.md"), "utf8")).toBe(
+      coverageMarkdown(labCoverage(labs, units)),
+    );
+  });
+});
+
+describe("lab coverage", () => {
+  const fakeLab = (language: string[], library: string[]): Lab => ({
+    id: "demo",
+    kind: "library",
+    dir: "demo",
+    title: "Demo",
+    language,
+    library,
+    linkFlags: [],
+    fileName: "demo.c",
+    source: "",
+    expected: "",
+    failTests: new Map(),
+    dataFiles: new Map(),
+  });
+
+  it("asks for a lab for each supported feature and each provided item", () => {
+    const { problems } = labCoverage([], units);
+    expect(problems).toContain(
+      'language.ts: no lab shows "nullptr", which the pinned Clang supports.',
+    );
+    expect(problems).toContain(
+      'inventory.ts: no lab shows "memset_explicit", which unit memset_explicit provides.',
+    );
+    expect(problems).toContain(
+      'inventory.ts: no lab shows "unreachable", which the pinned toolchain provides.',
+    );
+    const supported = LANGUAGE_FEATURES.filter((f) => f.support.status === "supported");
+    const provided = labCoverage(labs, units).library.filter((entry) => entry.source !== null);
+    expect(problems).toHaveLength(supported.length + provided.length);
+  });
+
+  it("refuses a lab that claims an unsupported feature, a missing item or an unknown ID", () => {
+    const lab = fakeLab(["decimal-floating", "no-such-feature"], ["char8_t", "no such item"]);
+    const { problems } = labCoverage([lab], units);
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        'labs/library/demo: shows "decimal-floating", which language.ts marks unsupported.',
+        'labs/library/demo: language.ts has no feature "no-such-feature".',
+        'labs/library/demo: shows "char8_t", which neither the pinned toolchain nor a unit provides.',
+        'labs/library/demo: inventory.ts has no item "no such item".',
+      ]),
+    );
+  });
+
+  it("lists the features and items that no lab shows, with the reason", () => {
+    const markdown = coverageMarkdown(labCoverage(labs, units));
+    expect(markdown).toMatch(
+      /\| none: not supported by the pinned Clang \| Clang 21 does not implement N3038/,
+    );
+    expect(markdown).toMatch(/\| char8\\_t \| 7\.30 \| not yet \(REL-01d\) \| none \|/);
+    expect(markdown).toMatch(
+      /\| totalorder \| F\.10 \| optional, not provided \| none \| Optional:/,
+    );
+    for (const feature of LANGUAGE_FEATURES) {
+      expect(markdown, feature.id).toContain(
+        `\n| ${markdownText(feature.title)} | ${feature.clause} |`,
+      );
+    }
+    for (const item of INVENTORY) {
+      expect(markdown, item.id).toContain(`\n| ${markdownText(item.id)} | ${item.clause} |`);
     }
   });
 });

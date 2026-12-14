@@ -13,8 +13,9 @@ A lab shows how to use a feature, with typical cases and the mistakes the compil
 Run these in `packages/c23-compat`, or from the repository root with `pnpm --filter @klisson/c23-compat labs`:
 
 ```sh
-pnpm labs               # build, run and check every lab
-pnpm labs nullptr       # only the labs named, printing what each printed
+pnpm labs                                   # build, run and check every lab
+pnpm labs nullptr                           # only the labs named, printing what each printed
+pnpm labs --markdown > labs/COVERAGE.md     # every lab, then rewrite the coverage list
 ```
 
 `pnpm labs` uses the compiler and C library of the browser IDE (`@yowasp/clang`, run by Node.js) and runs the programs under the IDE's WASI host, as `pnpm check` does. For each lab it checks that:
@@ -23,7 +24,7 @@ pnpm labs nullptr       # only the labs named, printing what each printed
 2. it exits with status 0, writes nothing to standard error and prints exactly `expected.txt`;
 3. each of its `fail-*.c` programs does not compile, and the compiler's message contains the text of its `// expect-error:` line.
 
-It also compiles a probe of every language feature that the pinned Clang lacks (below) and checks that the compiler still rejects it, with the same message. A compiler upgrade that brings one of them fails this check, so that its lab gets written.
+It also compiles a probe of every language feature that the pinned Clang lacks (below) and checks that the compiler still rejects it, with the same message. A compiler upgrade that brings one of them fails this check, so that its lab gets written. Last, it checks that the labs cover C23, as the next section says.
 
 ### From a plain command line
 
@@ -50,6 +51,8 @@ Two lists in the package name everything that C23 added, by stable IDs that the 
 - [inventory.ts](../inventory.ts): the additions to the library, function by function and macro by macro, with whether the pinned C library or a unit of the overlay provides each one ([INVENTORY.md](../INVENTORY.md)).
 
 [annex-m.ts](../annex-m.ts) maps each change of Annex M.2 of C23, the standard's own list of what changed, to those features and items, or says why no program can show it (such as `realloc` with a size of zero becoming undefined).
+
+Every language feature that the pinned Clang supports, and every library item that the pinned toolchain or a unit of the overlay provides, has at least one lab, and a lab claims only features and items that are there: `pnpm test` and `pnpm labs` fail otherwise. The rest wait for the toolchain: a feature that Clang lacks, an item planned for a later task (REL-01d), or an item that C23 makes optional and this target does not provide. [COVERAGE.md](COVERAGE.md) lists them all, each with its labs or the reason that none shows it, and the changes of Annex M.2 with their labs. `pnpm labs --markdown` writes it, and `pnpm test` checks that it is up to date.
 
 ## Layout of a lab
 
@@ -82,8 +85,10 @@ labs/language/nullptr/
 ## Adding a lab
 
 1. Create `labs/<kind>/<id>/` with `lab.json`, `<id>.c` and `expected.txt`, and `fail-*.c` files where they help.
-2. Run `pnpm labs <id>` until it passes, then `pnpm test` and `pnpm labs`.
-3. Commit with the task ID.
+2. Run `pnpm labs <id>` until it passes, then `pnpm labs --markdown > labs/COVERAGE.md` and `pnpm test`.
+3. Commit with the task ID, COVERAGE.md included.
+
+A new unit, or a toolchain upgrade that brings a feature or an item, needs its lab in the same change: until one shows it, `pnpm test` says `no lab shows "X"`. An existing lab may take it, in its `lab.json`, where the lab already shows it or is the natural place for it.
 
 ## Licence
 

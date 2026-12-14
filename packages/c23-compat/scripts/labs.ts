@@ -11,12 +11,18 @@
  * 3. Each language feature that language.ts marks unsupported is still
  *    rejected, with the message it gives: a toolchain upgrade that brings the
  *    feature fails this check, so that its lab gets written.
+ * 4. The labs cover C23 (coverage.ts): each language feature that the pinned
+ *    Clang supports and each library item that the toolchain or a unit
+ *    provides has a lab, and no lab claims a feature or an item that is not
+ *    there.
  *
- * `pnpm labs <id> …` runs only the named labs, without step 3, and prints
- * what each printed, which helps while writing one. Exits with status 1 on
- * any failure.
+ * `pnpm labs <id> …` runs only the named labs, without steps 3 and 4, and
+ * prints what each printed, which helps while writing one. `pnpm labs
+ * --markdown` also prints the coverage list, labs/COVERAGE.md. Exits with
+ * status 1 on any failure.
  */
 import { LANGUAGE_FEATURES } from "../language.ts";
+import { coverageMarkdown, labCoverage } from "./coverage.ts";
 import { buildOverlay, type Overlay } from "./overlay.ts";
 import { loadLabs, type Lab } from "./load-labs.ts";
 import { LINK_FLAGS, TARGET_FLAGS, clang, runProgram, type Tree } from "./toolchain.ts";
@@ -62,8 +68,16 @@ if (unknown.length > 0) {
   console.error(`No lab named ${unknown.join(", ")}.`);
   process.exit(1);
 }
+const markdown = process.argv.includes("--markdown");
+if (markdown && wanted.length > 0) {
+  console.error("--markdown lists every lab: run it without lab names.");
+  process.exit(1);
+}
 const labs = wanted.length === 0 ? allLabs : allLabs.filter((lab) => wanted.includes(lab.id));
-const overlay = await buildOverlay(loadUnits());
+const units = loadUnits();
+const coverage = labCoverage(allLabs, units);
+if (wanted.length === 0) for (const problem of coverage.problems) fail(problem);
+const overlay = await buildOverlay(units);
 
 let failChecks = 0;
 for (const lab of labs) {
@@ -149,6 +163,15 @@ console.error(
     `fail-*.c programs: ${String(failChecks)}; unsupported language features checked: ${String(unsupported)}. ` +
     `${((performance.now() - started) / 1000).toFixed(1)} s.`,
 );
+if (wanted.length === 0) {
+  const shown = (list: readonly { labs: readonly Lab[] }[]): string =>
+    `${String(list.filter((entry) => entry.labs.length > 0).length)} of ${String(list.length)}`;
+  console.error(
+    `Coverage: ${shown(coverage.language)} language features and ${shown(coverage.library)} ` +
+      "library items have labs; labs/COVERAGE.md lists the others, with the reason.",
+  );
+}
+if (markdown) process.stdout.write(coverageMarkdown(coverage));
 if (failures.length > 0) {
   console.error(`\n${String(failures.length)} lab check(s) failed.`);
   process.exit(1);

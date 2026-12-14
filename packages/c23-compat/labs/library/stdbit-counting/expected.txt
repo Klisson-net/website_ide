@@ -1,0 +1,10 @@
+options 00010110: 3 on, 5 off
+11100100: 3 leading ones, 0 leading zeros, 2 trailing zeros, 0 trailing ones
+41 (1 byte)
+C3 A9 (2 bytes)
+E2 82 AC (3 bytes)
+F0 9F 98 80 (4 bytes)
+48 = 16 x 3
+leading zeros of 1: 7 in a uint8_t, 31 in a uint32_t
+leading and trailing zeros of 0 in a uint16_t: 16 and 16
+options in both: 2

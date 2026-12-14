@@ -1,0 +1,4 @@
+{
+  "title": "<stdbit.h>: test the byte order of the machine at compile time",
+  "library": ["__STDC_ENDIAN_LITTLE__, __STDC_ENDIAN_BIG__, __STDC_ENDIAN_NATIVE__"]
+}

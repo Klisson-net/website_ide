@@ -1,0 +1,4 @@
+{
+  "title": "<stdbit.h>: powers of 2, bit widths, and rounding to a power of 2",
+  "library": ["stdc_has_single_bit", "stdc_bit_width", "stdc_bit_floor", "stdc_bit_ceil"]
+}

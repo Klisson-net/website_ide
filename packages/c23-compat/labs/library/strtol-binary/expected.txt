@@ -1,0 +1,10 @@
+0b1011      = 11
+0xB         = 11
+013         = 11
+11          = 11
+0b1111'0000 is not a whole number
+0b2         is not a whole number
+base 2: 11 and 11
+"0b1012": 5, then "2"
+strtoimax: -128, strtoumax: 255
+wcstol: 13

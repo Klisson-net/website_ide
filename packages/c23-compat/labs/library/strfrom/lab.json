@@ -1,0 +1,5 @@
+{
+  "title": "strfromd, strfromf and strfroml: write a floating value into a string",
+  "library": ["strfromd", "strfromf", "strfroml", "_PRINTF_NAN_LEN_MAX"],
+  "linkFlags": ["-lc-printscan-long-double"]
+}

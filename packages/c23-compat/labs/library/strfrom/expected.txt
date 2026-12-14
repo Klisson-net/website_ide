@@ -1,0 +1,6 @@
+%.3f: 3.142
+0.1 with %.17g: 0.10000000000000001, read back the same: yes
+0.1f with %.9g: 0.100000001
+1.0L / 3 with %.6f: 0.333333
+%e of 123456 needs 12 characters, 7 fit: "1.23456"
+a NaN fits in _PRINTF_NAN_LEN_MAX characters: yes

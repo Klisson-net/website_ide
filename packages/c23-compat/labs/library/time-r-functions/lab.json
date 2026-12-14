@@ -1,0 +1,4 @@
+{
+  "title": "gmtime_r and localtime_r: convert times into your own struct tm, safely in threads",
+  "library": ["gmtime_r", "localtime_r"]
+}

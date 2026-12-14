@@ -1,0 +1,3 @@
+TIME_UTC supported: yes
+base 0 supported: no
+resolution above 0: yes, the same each time: yes

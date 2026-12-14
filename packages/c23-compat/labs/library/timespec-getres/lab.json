@@ -1,0 +1,4 @@
+{
+  "title": "timespec_getres: how precise the clock of timespec_get is",
+  "library": ["timespec_getres"]
+}

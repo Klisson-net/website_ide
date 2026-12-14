@@ -1,0 +1,2 @@
+from 09:30 to 17:45 UTC
+the local time converts back: yes

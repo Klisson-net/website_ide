@@ -8,10 +8,15 @@
  * 2. Each lab's fail-*.c does not compile, and the compiler's message contains
  *    its `// expect-error:` text: what C23 rejects, or what the compiler warns
  *    about, stays checked as well.
+ * 3. Each language feature that language.ts marks unsupported is still
+ *    rejected, with the message it gives: a toolchain upgrade that brings the
+ *    feature fails this check, so that its lab gets written.
  *
- * `pnpm labs <id> …` runs only the named labs and prints what each printed,
- * which helps while writing one. Exits with status 1 on any failure.
+ * `pnpm labs <id> …` runs only the named labs, without step 3, and prints
+ * what each printed, which helps while writing one. Exits with status 1 on
+ * any failure.
  */
+import { LANGUAGE_FEATURES } from "../language.ts";
 import { buildOverlay, type Overlay } from "./overlay.ts";
 import { loadLabs, type Lab } from "./load-labs.ts";
 import { LINK_FLAGS, TARGET_FLAGS, clang, runProgram, type Tree } from "./toolchain.ts";
@@ -107,9 +112,42 @@ for (const lab of labs) {
   }
 }
 
+let unsupported = 0;
+if (wanted.length === 0) {
+  for (const feature of LANGUAGE_FEATURES) {
+    if (feature.support.status !== "unsupported") continue;
+    unsupported++;
+    const { probe, expect } = feature.support;
+    const object = await clang(
+      [
+        ...TARGET_FLAGS,
+        ...LAB_FLAGS,
+        ...overlay.manifest.compileFlags,
+        "-c",
+        "probe.c",
+        "-o",
+        "probe.o",
+      ],
+      { ...overlay.tree, "probe.c": probe },
+    );
+    if (object.ok) {
+      fail(
+        `language.ts: "${feature.id}" now compiles with the pinned toolchain. Mark it supported ` +
+          "and write its lab (labs/README.md).",
+      );
+    } else if (!object.output.includes(expect)) {
+      fail(
+        `language.ts: the probe of "${feature.id}" is rejected, but not with "${expect}"; ` +
+          `the compiler said:\n${object.output}`,
+      );
+    }
+  }
+}
+
 console.error(
   `Labs: ${String(labs.length)}, built with ${LAB_FLAGS.join(" ")} and the overlay (${overlay.manifest.clang}); ` +
-    `fail-*.c programs: ${String(failChecks)}. ${((performance.now() - started) / 1000).toFixed(1)} s.`,
+    `fail-*.c programs: ${String(failChecks)}; unsupported language features checked: ${String(unsupported)}. ` +
+    `${((performance.now() - started) / 1000).toFixed(1)} s.`,
 );
 if (failures.length > 0) {
   console.error(`\n${String(failures.length)} lab check(s) failed.`);

@@ -23,6 +23,8 @@ pnpm labs nullptr       # only the labs named, printing what each printed
 2. it exits with status 0, writes nothing to standard error and prints exactly `expected.txt`;
 3. each of its `fail-*.c` programs does not compile, and the compiler's message contains the text of its `// expect-error:` line.
 
+It also compiles a probe of every language feature that the pinned Clang lacks (below) and checks that the compiler still rejects it, with the same message. A compiler upgrade that brings one of them fails this check, so that its lab gets written.
+
 ### From a plain command line
 
 Each lab is one C file, so any Clang that targets WebAssembly can build it. Write the overlay to `dist/` with `pnpm build`, then compile with Clang and a wasi-libc sysroot, adding the overlay's include directory and library, and run the program with a WASI runtime such as [Wasmtime](https://wasmtime.dev/):
@@ -39,6 +41,15 @@ wasmtime nullptr.wasm
 Add the `linkFlags` of the lab's `lab.json`, if it has any, at the end. The overlay is checked against the C library of the pinned toolchain (wasi-libc `93bd1f60`, in `@yowasp/clang` 21.1.4-3), so use that sysroot or run `pnpm check` with yours first.
 
 The language labs need no overlay: any C23 compiler and C library build them, such as `gcc -std=c23`. A library lab needs a C library that has the functions it shows.
+
+## What the labs cover
+
+Two lists in the package name everything that C23 added, by stable IDs that the labs give in their `lab.json`:
+
+- [language.ts](../language.ts): the features of the language, from `nullptr` to `#embed`, grouped as keywords, types, declarations, functions, attributes, literals, preprocessor and floating point. The features that the pinned Clang does not support are listed there too, each with the reason and a probe program, such as storage-class specifiers in compound literals (`(static int){42}`), the `unsequenced` and `reproducible` attributes, and the optional decimal and interchange floating types.
+- [inventory.ts](../inventory.ts): the additions to the library, function by function and macro by macro, with whether the pinned C library or a unit of the overlay provides each one ([INVENTORY.md](../INVENTORY.md)).
+
+[annex-m.ts](../annex-m.ts) maps each change of Annex M.2 of C23, the standard's own list of what changed, to those features and items, or says why no program can show it (such as `realloc` with a size of zero becoming undefined).
 
 ## Layout of a lab
 

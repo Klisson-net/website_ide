@@ -56,6 +56,8 @@ Still missing, and planned as a separate task (proposed in the handbook checklis
 
 [labs/](labs/README.md) holds short, commented programs that each show one C23 addition, of the language or of the library, with the exact output each prints. They are examples to read and copy (MIT-0), and the C23 test suite: `pnpm labs` builds each one as strict C23 with the overlay and compares its output.
 
+[language.ts](language.ts) lists the features that C23 adds to the language, with the ones the pinned Clang lacks and why, as [inventory.ts](inventory.ts) lists the library additions. [annex-m.ts](annex-m.ts) maps each change of the standard's own list, Annex M.2, to those features and library items.
+
 ## How it works
 
 For a program compiled with `-std=c23` or `-std=c2y`, and only then, the runtime adds the overlay:
@@ -195,7 +197,8 @@ This module must use the same `@yowasp/clang` version as the browser compiler (t
 | `units/U/test.c ... does not build cleanly` or a different output                     | The new compiler or library interacts with U.   | Read the diagnostic. A redeclaration conflict usually means the C library now declares the function: check its probe, then remove it from the unit. |
 | `units/U defines __STDC_VERSION_X_H__, but <x.h> still lacks "Y"`                     | Y, which C23 requires, is no longer provided.   | Provide Y again (an item was added to the inventory, or a unit was removed), or remove unit U until the header is complete.                         |
 
-3. When `pnpm check` passes, regenerate INVENTORY.md, re-pin the toolchain bundle (see [Updating a unit](#updating-a-unit)) and commit everything together with the toolchain change.
+3. Run `pnpm labs`. Read a lab that no longer builds cleanly, or prints something else, as a unit's test above. When the new compiler brings a C23 language feature that [language.ts](language.ts) marks unsupported, `pnpm labs` says `language.ts: "X" now compiles with the pinned toolchain`: mark X supported and [write its lab](labs/README.md#adding-a-lab). When only the compiler's message changed (`the probe of "X" is rejected, but not with ...`), check that X is still unsupported and update its `expect`.
+4. When `pnpm check` and `pnpm labs` pass, regenerate INVENTORY.md, re-pin the toolchain bundle (see [Updating a unit](#updating-a-unit)) and commit everything together with the toolchain change.
 
 ## Removing a unit
 

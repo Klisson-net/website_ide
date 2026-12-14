@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { INVENTORY } from "../inventory.ts";
+import { LANGUAGE_FEATURES } from "../language.ts";
 import { LABS_DIR, loadLabs, type Lab } from "../scripts/load-labs.ts";
 
 const labs = loadLabs();
@@ -59,6 +60,20 @@ describe("labs", () => {
   it("expect some output, ending with a newline", () => {
     for (const lab of labs) {
       expect(lab.expected, lab.id).toMatch(/\S[\s\S]*\n$/);
+    }
+  });
+
+  it("show only language features that language.ts lists as supported", () => {
+    const supported = new Set(
+      LANGUAGE_FEATURES.filter((feature) => feature.support.status === "supported").map(
+        (feature) => feature.id,
+      ),
+    );
+    for (const lab of labs) {
+      expect(
+        lab.language.filter((id) => !supported.has(id)),
+        lab.id,
+      ).toEqual([]);
     }
   });
 

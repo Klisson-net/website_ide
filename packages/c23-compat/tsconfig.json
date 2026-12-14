@@ -9,5 +9,5 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["inventory.ts", "scripts", "test"]
+  "include": ["inventory.ts", "language.ts", "annex-m.ts", "scripts", "test"]
 }

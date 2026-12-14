@@ -1,0 +1,2 @@
+square(3) = 9, square(9) = 81, square(4) = 16
+table computed 1 time

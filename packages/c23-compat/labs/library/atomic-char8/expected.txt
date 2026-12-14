@@ -1,0 +1,5 @@
+status w
+status r, was w
+running to done: changed, status d
+running to done again: unchanged, status was d
+atomic_char8_t is always lock-free here

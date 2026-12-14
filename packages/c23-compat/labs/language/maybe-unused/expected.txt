@@ -1,0 +1,2 @@
+checked_divide(42, 6) = 7
+read_sensor() = 42 after 1 attempt(s)

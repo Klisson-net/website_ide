@@ -1,0 +1,3 @@
+rectangle_area(3, 4) = 12
+rectangle_area(-1, 4) = 0
+shape 1 is a rectangle

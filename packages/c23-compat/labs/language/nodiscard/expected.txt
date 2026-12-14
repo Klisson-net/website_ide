@@ -1,0 +1,4 @@
+parsed 123
+"12x" is not a number
+save("settings"): code 0
+clamp(15, 0, 10) = 10

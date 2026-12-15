@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   createFileId,
+  createProfileId,
   createProjectId,
+  createRecordId,
   isFileId,
+  isProfileId,
   isProjectId,
+  isRecordId,
   type RandomSource,
 } from "../src/index";
 
@@ -51,5 +55,47 @@ describe("project and file IDs", () => {
     ["not a string", 42],
   ])("reject a file ID with %s", (_, value) => {
     expect(isFileId(value)).toBe(false);
+  });
+});
+
+describe("record and profile IDs (F-13)", () => {
+  it("encode 128 random bits as lowercase hexadecimal after their own prefix", () => {
+    expect(createRecordId(countingSource)).toBe("rec_000102030405060708090a0b0c0d0e0f");
+    expect(createProfileId(countingSource)).toBe("prf_000102030405060708090a0b0c0d0e0f");
+  });
+
+  it("are recognised and differ on each call with Web Crypto", () => {
+    const random: RandomSource = globalThis.crypto;
+    const first = createRecordId(random);
+
+    expect(isRecordId(first)).toBe(true);
+    expect(isProfileId(createProfileId(random))).toBe(true);
+    expect(createRecordId(random)).not.toBe(first);
+  });
+
+  it("are never mistaken for each other or for project and file IDs", () => {
+    const ids = [
+      createProjectId(countingSource),
+      createFileId(countingSource),
+      createRecordId(countingSource),
+      createProfileId(countingSource),
+    ];
+    const checks = [isProjectId, isFileId, isRecordId, isProfileId];
+
+    checks.forEach((check, checkIndex) => {
+      ids.forEach((id, idIndex) => {
+        expect(check(id)).toBe(checkIndex === idIndex);
+      });
+    });
+  });
+
+  it.each([
+    ["uppercase hexadecimal", "rec_000102030405060708090A0B0C0D0E0F"],
+    ["too short", "rec_000102030405060708090a0b0c0d0e"],
+    ["a trailing newline", "rec_000102030405060708090a0b0c0d0e0f\n"],
+    ["a storage counter", "rec_42"],
+    ["not a string", 42],
+  ])("reject a record ID with %s", (_, value) => {
+    expect(isRecordId(value)).toBe(false);
   });
 });

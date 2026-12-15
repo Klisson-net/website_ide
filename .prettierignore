@@ -6,3 +6,6 @@ experiments/
 
 # Round-trip fixtures must keep their exact bytes
 packages/core/fixtures/
+
+# Record fixtures written as older and newer releases would, kept byte for byte
+packages/storage/fixtures/

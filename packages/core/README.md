@@ -37,3 +37,7 @@ Format version 0 is experimental. `parseProjectManifest` reports every problem i
 | Language standard and toolchain profile                               | CORE-02        |
 | Where the manifest is stored, and files on disk that it does not list | IDE-11, IDE-14 |
 | Duplicate keys inside a manifest object (`JSON.parse` keeps the last) | Open           |
+
+## Record and profile IDs (F-13)
+
+`createRecordId` and `createProfileId` make the IDs of stored records (`rec_`) and local profiles (`prf_`), in the same form as project and file IDs. A record ID is never a storage counter, so records from different devices and exports never collide. All of a learner's data belongs to a profile ID, even while a device has only one profile. [`@klisson/storage`](../storage/README.md) uses both in its record envelope.

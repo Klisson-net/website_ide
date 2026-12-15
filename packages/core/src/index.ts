@@ -1,11 +1,17 @@
 export {
   createFileId,
+  createProfileId,
   createProjectId,
+  createRecordId,
   isFileId,
+  isProfileId,
   isProjectId,
+  isRecordId,
   type FileId,
+  type ProfileId,
   type ProjectId,
   type RandomSource,
+  type RecordId,
 } from "./ids";
 export {
   assembleProject,

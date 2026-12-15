@@ -3,3 +3,6 @@
 
 # Round-trip fixtures must keep their exact bytes (CRLF, byte-order mark, no final newline).
 packages/core/fixtures/** -text
+
+# Record fixtures: the bytes older and newer releases wrote, kept exactly.
+packages/storage/fixtures/** -text

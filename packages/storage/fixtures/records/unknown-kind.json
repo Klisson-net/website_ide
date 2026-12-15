@@ -1,0 +1,13 @@
+{
+  "format": "klisson-record",
+  "envelope": 0,
+  "kind": "academy.badge",
+  "formatVersion": 0,
+  "id": "rec_00000000000000000000000000000a05",
+  "revision": 1,
+  "writer": "9.1.0",
+  "profile": "prf_5e1f0c2a9b8d4e3f7a6b5c4d3e2f1a0b",
+  "body": {
+    "badge": "loops"
+  }
+}

@@ -5,6 +5,7 @@
     { "path": "./apps/ide" },
     { "path": "./packages/browser-runtime" },
     { "path": "./packages/core" },
+    { "path": "./packages/storage" },
     { "path": "./packages/toolchain" }
   ]
 }

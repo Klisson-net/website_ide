@@ -1,0 +1,16 @@
+{
+  "format": "klisson-record",
+  "envelope": 1,
+  "kind": "test.note",
+  "formatVersion": 2,
+  "id": "rec_00000000000000000000000000000a04",
+  "revision": 2,
+  "writer": "10.0.0",
+  "profile": "prf_5e1f0c2a9b8d4e3f7a6b5c4d3e2f1a0b",
+  "body": {
+    "title": "t",
+    "text": "x",
+    "tags": []
+  },
+  "signature": "ed25519:abcd"
+}

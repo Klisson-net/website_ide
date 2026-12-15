@@ -1,0 +1,21 @@
+{
+  "name": "@klisson/storage",
+  "private": true,
+  "description": "Portable storage contracts: the versioned record envelope, migrations, the store inventory and the record store over any backend",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@klisson/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

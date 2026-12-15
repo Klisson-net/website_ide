@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.lib.tsbuildinfo",
+    // Storage contracts must run in a browser, a worker, Node.js or a desktop
+    // webview: no DOM and no Node.js types, as in @klisson/core.
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["src"]
+}

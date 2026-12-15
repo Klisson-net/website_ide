@@ -46,6 +46,7 @@ The first `pnpm test:e2e` on a machine needs the browsers: run `pnpm --filter @k
 | -------------------------- | ---------------------------------------------------------------------------- |
 | `apps/ide`                 | Browser IDE application (React, Vite, TypeScript)                            |
 | `packages/core`            | Portable project model: stable project and file IDs, manifest format         |
+| `packages/storage`         | Record envelope, migrations and data inventory (F-13)                        |
 | `packages/toolchain`       | Pinned, digest-checked C toolchain bundle and its loader (WEB-02)            |
 | `packages/browser-runtime` | Builds and runs one C17 file in browser workers with that bundle (WEB-05)    |
 | `packages/*`               | Portable shared packages, added as tasks need them                           |

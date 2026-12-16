@@ -19,7 +19,7 @@
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "@yowasp/clang": "catalog:",
-    "c23-compat": "https://github.com/S-L-A-K-E-R/C23_compat/releases/download/v0.1.0/c23-compat-0.1.0.tgz",
+    "c23-compat": "https://github.com/S-L-A-K-E-R/C23_compat/releases/download/v1.0.0/c23-compat-1.0.0.tgz",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

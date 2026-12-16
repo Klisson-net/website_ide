@@ -12,6 +12,7 @@ import {
   FILES_SHOWN,
   folderFullText,
   FOLDER_FULL_TITLE,
+  FOLDER_ROOM,
   moreFilesText,
   memoryText,
   outputBlocks,
@@ -529,8 +530,7 @@ describe("capabilities and files (WEB-09)", () => {
 
   it("warns that the temporary folder is full, says which limit and what failed, and asks to hear about it", () => {
     const limits = { files: 64 * 1024 * 1024, fileCount: 10_000 };
-    const advice =
-      "If the program did not check for these errors, its results may be wrong. If an exercise needs more room, please tell us, so that the limit can be raised.";
+    const advice = "If the program did not check for these errors, its results may be wrong.";
 
     expect(FOLDER_FULL_TITLE).toBe("Warning: the program's temporary folder is full");
     expect(folderFullText("files", limits)).toEqual([
@@ -541,6 +541,34 @@ describe("capabilities and files (WEB-09)", () => {
       "The program's folder reached 10,000 files and folders, the most it can hold. Creating more failed with “No space left on device” (ENOSPC), so a file may be missing.",
       advice,
     ]);
+  });
+
+  it("offers more room once, asks to confirm it, and says what changed", () => {
+    const raised = { files: 256 * 1024 * 1024, fileCount: 40_000 };
+
+    expect(FOLDER_ROOM.offer(raised)).toBe(
+      "You can give programs more room once, until you close or reload this page: up to 256 MiB and 40,000 files and folders.",
+    );
+    expect(FOLDER_ROOM.offerButton).toBe("Give programs more room…");
+    expect(FOLDER_ROOM.question(raised)).toBe(
+      "Give every program you run up to 256 MiB and 40,000 files and folders until you close or reload this page? This can be done only once, and uses more of this device's memory.",
+    );
+    expect([FOLDER_ROOM.confirmButton, FOLDER_ROOM.cancelButton]).toEqual([
+      "Give more room",
+      "Cancel",
+    ]);
+    expect(FOLDER_ROOM.done(raised)).toBe(
+      "Done: until you close or reload this page, programs get up to 256 MiB and 40,000 files and folders. Press Run to run the program again.",
+    );
+    expect(FOLDER_ROOM.spent).toBe(
+      "The room was already raised once for this page, and it cannot be raised again.",
+    );
+    expect(FOLDER_ROOM.report).toBe(
+      "Tell us that an exercise needs more room (GitHub, opens in a new tab)",
+    );
+    expect(FOLDER_ROOM.desktop).toBe(
+      "Try the desktop app: its programs work in your computer's own folders (opens in a new tab)",
+    );
   });
 
   it("lists at most 100 files and counts the rest", () => {

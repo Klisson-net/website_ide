@@ -1,15 +1,23 @@
 import {
   BrowserRuntime,
-  DEFAULT_RUN_LIMITS,
   DEFAULT_STREAM_LIMITS,
+  type FileLimits,
   NO_OUTPUT,
   type StreamCounts,
 } from "@klisson/browser-runtime";
 import { useEffect, useRef, useState } from "react";
+import {
+  DESKTOP_DOWNLOAD_URL,
+  fileLimitsFor,
+  MORE_ROOM_ISSUE_URL,
+  RAISED_FILE_LIMITS,
+  type FolderRoom,
+} from "./folder-room";
 import { OutputView } from "./OutputView";
 import {
   cutNotices,
   downloadProgress,
+  FOLDER_ROOM,
   folderFullText,
   moreFilesText,
   FOLDER_FULL_TITLE,
@@ -53,13 +61,29 @@ const NOTHING_YET: LiveOutput = { segments: [], counts: NO_OUTPUT };
  * The program runs with only the capabilities the runtime grants, in a
  * folder of its own (WEB-09): a program that asks for more, such as network
  * access, is not started and the status says why, and the files the program
- * left in its folder are listed after the run.
+ * left in its folder are listed after the run. When a program fills its
+ * folder, a warning says so and offers, once, to give programs more room
+ * until the page is closed or reloaded (folder-room.ts).
  */
 export function Workspace() {
   const [source, setSource] = useState(STARTER_SOURCE);
   const [stdin, setStdin] = useState("");
   const [view, setView] = useState<RunView>({ kind: "idle" });
   const [live, setLive] = useState<LiveOutput>(NOTHING_YET);
+  /** Programs' room in their folder: raised at most once, for as long as the page is open. */
+  const [room, setRoom] = useState<FolderRoom>("default");
+  /** Whether the question that confirms raising the room is shown. */
+  const [confirming, setConfirming] = useState(false);
+  /**
+   * Where keyboard focus goes after the warning's buttons change: they are
+   * replaced by the question, by the offer again, or by what was done.
+   */
+  const focusNext = useRef<"question" | "offer" | "done" | null>(null);
+  const questionButton = useRef<HTMLButtonElement | null>(null);
+  const offerButton = useRef<HTMLButtonElement | null>(null);
+  const doneLine = useRef<HTMLParagraphElement | null>(null);
+  /** The file limits of the last run, which its warning names. */
+  const [ranWith, setRanWith] = useState<FileLimits>(() => fileLimitsFor("default"));
   const runtime = useRef<BrowserRuntime | null>(null);
   /** Stops the current run; null when there is none. */
   const stopRun = useRef<AbortController | null>(null);
@@ -76,6 +100,12 @@ export function Workspace() {
     [],
   );
 
+  useEffect(() => {
+    const target = { question: questionButton, offer: offerButton, done: doneLine };
+    if (focusNext.current !== null) target[focusNext.current].current?.focus();
+    focusNext.current = null;
+  }, [confirming, room]);
+
   const running = view.kind === "running";
 
   const run = (): void => {
@@ -90,6 +120,9 @@ export function Workspace() {
     runtime.current ??= new BrowserRuntime({ bundleBaseUrl: toolchainUrl() });
     const stop = new AbortController();
     stopRun.current = stop;
+    const fileLimits = fileLimitsFor(room);
+    setRanWith(fileLimits);
+    setConfirming(false);
     setView({ kind: "running", stage: null });
     setLive(NOTHING_YET);
     // Output can arrive far more often than the screen redraws: decode it as
@@ -107,6 +140,7 @@ export function Workspace() {
     runtime.current
       .run(snapshot, {
         stdin: input,
+        limits: fileLimits,
         signal: stop.signal,
         onStage: (stage) => {
           setView({ kind: "running", stage });
@@ -190,9 +224,72 @@ export function Workspace() {
         // A warning of its own, not a line under the output: the output may look right.
         <section className="warning" role="alert" aria-labelledby="folder-full-title">
           <h2 id="folder-full-title">{FOLDER_FULL_TITLE}</h2>
-          {folderFullText(fileLimit, DEFAULT_RUN_LIMITS).map((line) => (
+          {folderFullText(fileLimit, ranWith).map((line) => (
             <p key={line}>{line}</p>
           ))}
+          {room === "raised" ? (
+            // Raised during this run's warning, or already raised for this run.
+            <p ref={doneLine} tabIndex={-1}>
+              {ranWith.files < RAISED_FILE_LIMITS.files
+                ? FOLDER_ROOM.done(RAISED_FILE_LIMITS)
+                : FOLDER_ROOM.spent}
+            </p>
+          ) : confirming ? (
+            <div className="confirm">
+              <p id="folder-room-question">{FOLDER_ROOM.question(RAISED_FILE_LIMITS)}</p>
+              <div className="toolbar">
+                <button
+                  type="button"
+                  aria-describedby="folder-room-question"
+                  ref={questionButton}
+                  onClick={() => {
+                    focusNext.current = "done";
+                    setRoom("raised");
+                    setConfirming(false);
+                  }}
+                >
+                  {FOLDER_ROOM.confirmButton}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    focusNext.current = "offer";
+                    setConfirming(false);
+                  }}
+                >
+                  {FOLDER_ROOM.cancelButton}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p>{FOLDER_ROOM.offer(RAISED_FILE_LIMITS)}</p>
+              <button
+                type="button"
+                ref={offerButton}
+                onClick={() => {
+                  focusNext.current = "question";
+                  setConfirming(true);
+                }}
+              >
+                {FOLDER_ROOM.offerButton}
+              </button>
+            </>
+          )}
+          <ul className="links">
+            {DESKTOP_DOWNLOAD_URL !== null && (
+              <li>
+                <a href={DESKTOP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
+                  {FOLDER_ROOM.desktop}
+                </a>
+              </li>
+            )}
+            <li>
+              <a href={MORE_ROOM_ISSUE_URL} target="_blank" rel="noopener noreferrer">
+                {FOLDER_ROOM.report}
+              </a>
+            </li>
+          </ul>
         </section>
       )}
       {download !== null && (

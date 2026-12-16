@@ -176,21 +176,45 @@ export const FOLDER_FULL_TITLE = "Warning: the program's temporary folder is ful
 /**
  * The warning shown when the program reached a file limit (WEB-09), in
  * whole sentences: what was full, what failed (ENOSPC, which the program
- * may not have checked), and what to do. The warning has its own place on
- * the page, so a learner sees it even when the output looks right, and the
- * last sentence asks to hear about it: if it happens often, the limit is
- * raised.
+ * may not have checked), and what it means. The warning has its own place
+ * on the page, so a learner sees it even when the output looks right; what
+ * it offers next is in FOLDER_ROOM.
  */
 export function folderFullText(limit: FileLimitName, limits: FileLimits): readonly string[] {
   const what =
     limit === "files"
       ? `The program's files reached ${memoryText(limits.files)}, the most its temporary folder can hold. Writes past it failed with “No space left on device” (ENOSPC), so a file may be cut short.`
       : `The program's folder reached ${count.format(limits.fileCount)} files and folders, the most it can hold. Creating more failed with “No space left on device” (ENOSPC), so a file may be missing.`;
-  return [
-    what,
-    "If the program did not check for these errors, its results may be wrong. If an exercise needs more room, please tell us, so that the limit can be raised.",
-  ];
+  return [what, "If the program did not check for these errors, its results may be wrong."];
 }
+
+/** Both raised file limits in words: "256 MiB and 40,000 files and folders". */
+const roomText = (limits: FileLimits): string =>
+  `${memoryText(limits.files)} and ${count.format(limits.fileCount)} files and folders`;
+
+/**
+ * What the folder-full warning offers next, by how far the learner went
+ * (WEB-09): the offer to raise the limits once for this page, the question
+ * that confirms it, what changed once it is done, and, when even the raised
+ * limits were reached, that they cannot be raised again.
+ */
+export const FOLDER_ROOM = {
+  offer: (raised: FileLimits): string =>
+    `You can give programs more room once, until you close or reload this page: up to ${roomText(raised)}.`,
+  offerButton: "Give programs more room…",
+  question: (raised: FileLimits): string =>
+    `Give every program you run up to ${roomText(raised)} until you close or reload this page? This can be done only once, and uses more of this device's memory.`,
+  confirmButton: "Give more room",
+  cancelButton: "Cancel",
+  done: (raised: FileLimits): string =>
+    `Done: until you close or reload this page, programs get up to ${roomText(raised)}. Press Run to run the program again.`,
+  spent: "The room was already raised once for this page, and it cannot be raised again.",
+  /** The link to a new GitHub issue: on its own, so that it reads well in any language. */
+  report: "Tell us that an exercise needs more room (GitHub, opens in a new tab)",
+  /** The suggestion of the desktop app, once it can be downloaded (DESKTOP_DOWNLOAD_URL). */
+  desktop:
+    "Try the desktop app: its programs work in your computer's own folders (opens in a new tab)",
+} as const;
 
 /** The heading and the sentence above the list of files the program left. */
 export const FILES_TITLE = "Files in the program's folder";

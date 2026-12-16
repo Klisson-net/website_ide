@@ -337,9 +337,6 @@ importers:
       '@bjorn3/browser_wasi_shim':
         specifier: 'catalog:'
         version: 0.4.2
-      '@klisson/c23-compat':
-        specifier: workspace:*
-        version: link:../c23-compat
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.2
@@ -349,6 +346,9 @@ importers:
       '@yowasp/clang':
         specifier: 'catalog:'
         version: 21.1.4-3
+      c23-compat:
+        specifier: https://github.com/S-L-A-K-E-R/C23_compat/releases/download/v0.1.0/c23-compat-0.1.0.tgz
+        version: https://github.com/S-L-A-K-E-R/C23_compat/releases/download/v0.1.0/c23-compat-0.1.0.tgz
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -792,6 +792,11 @@ packages:
     resolution: {integrity: sha512-CmVVIQ3RVc5HxYEc9X84GvxK/C8C1wH8TlKAiO7uTxF8PDwt7r8t9Qk3J9NkMOVzX5O/HbLv3yzxZg9HPrnI9w==}
     engines: {node: ^6 || ^7 || ^8 || ^9 || ^10 || ^11 || ^12 || >=13.7}
     hasBin: true
+
+  c23-compat@https://github.com/S-L-A-K-E-R/C23_compat/releases/download/v0.1.0/c23-compat-0.1.0.tgz:
+    resolution: {integrity: sha512-FTlIxknal6LwSPxiKAdlo3G+sJj36XcyyABZTq2NTdAdMpmujVXVt6YCFm/FgU6ywfuU7dSNWCsZF9a/2V14tg==, tarball: https://github.com/S-L-A-K-E-R/C23_compat/releases/download/v0.1.0/c23-compat-0.1.0.tgz}
+    version: 0.1.0
+    engines: {node: '>=26.14.0 <27'}
 
   cacheable@2.5.0:
     resolution: {integrity: sha512-60cyAOytib/OzBw1JNSoSV/boK1AtHryDIjvVBk7XbN4ugfkM3+Sry7fEjNgPMGgOjuaZPAp8ruZ0Cxafwyq9g==}
@@ -1809,6 +1814,8 @@ snapshots:
       electron-to-chromium: 1.5.501
       node-releases: 2.0.67
       update-browserslist-db: 1.4.0(browserslist@4.29.6)
+
+  c23-compat@https://github.com/S-L-A-K-E-R/C23_compat/releases/download/v0.1.0/c23-compat-0.1.0.tgz: {}
 
   cacheable@2.5.0:
     dependencies:

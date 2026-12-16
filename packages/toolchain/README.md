@@ -8,15 +8,15 @@ The C toolchain bundle for the browser IDE: one versioned folder with the compil
 
 `pnpm bundle` writes `dist/bundle/<id>/`, for example `dist/bundle/c-yowasp-clang-21.1.4-3-69cdecae97ab/`:
 
-| File               | Role       | Contents                                                                                        | Size    | gzip    |
-| ------------------ | ---------- | ----------------------------------------------------------------------------------------------- | ------- | ------- |
-| `manifest.json`    |            | What the bundle is, and the size and SHA-256 of every file below                                | 3.9 KB  |         |
-| `llvm.core.wasm`   | `compiler` | Clang 21.1.4 and LLD, unchanged from `@yowasp/clang` 21.1.4-3                                   | 72.7 MB | 22.1 MB |
-| `llvm.core2-4`     | `compiler` | Three small modules of the same build (`llvm.core2.wasm`, `llvm.core3.wasm`, `llvm.core4.wasm`) | 44 KB   | 16 KB   |
-| `sysroot-c.tar`    | `sysroot`  | wasi-libc headers and libraries, Clang's own headers, compiler-rt; no C++ standard library      | 11.0 MB | 1.4 MB  |
-| `c23-compat.tar`   | `overlay`  | The [C23 compatibility module](../c23-compat), for `-std=c23` and `-std=c2y` only               | 47 KB   | 7 KB    |
-| `NOTICES.txt`      | `notices`  | Licence texts of everything above ([notices/](notices))                                         | 114 KB  | 11 KB   |
-| **Total download** |            |                                                                                                 | 84 MB   | 23.5 MB |
+| File               | Role       | Contents                                                                                                 | Size    | gzip    |
+| ------------------ | ---------- | -------------------------------------------------------------------------------------------------------- | ------- | ------- |
+| `manifest.json`    |            | What the bundle is, and the size and SHA-256 of every file below                                         | 7.4 KB  |         |
+| `llvm.core.wasm`   | `compiler` | Clang 21.1.4 and LLD, unchanged from `@yowasp/clang` 21.1.4-3                                            | 72.7 MB | 22.1 MB |
+| `llvm.core2-4`     | `compiler` | Three small modules of the same build (`llvm.core2.wasm`, `llvm.core3.wasm`, `llvm.core4.wasm`)          | 44 KB   | 16 KB   |
+| `sysroot-c.tar`    | `sysroot`  | wasi-libc headers and libraries, Clang's own headers, compiler-rt; no C++ standard library               | 11.0 MB | 1.4 MB  |
+| `c23-compat.tar`   | `overlay`  | The C23 overlay of the pinned [c23-compat](#the-c23-overlay) release, for `-std=c23` and `-std=c2y` only | 317 KB  | 88 KB   |
+| `NOTICES.txt`      | `notices`  | Licence texts of everything above ([notices/](notices))                                                  | 114 KB  | 11 KB   |
+| **Total download** |            |                                                                                                          | 84 MB   | 23.6 MB |
 
 Sizes are from `pnpm bundle` (gzip level 9). The C package's budget is 30 MB compressed ([architecture, "First targets"](https://github.com/Klisson-net/project-info/blob/main/docs/architecture.md)); `pnpm bundle` fails above it.
 
@@ -60,7 +60,7 @@ With `store: cacheStorageStore()`, a `BundleDownload` keeps the verified bundle 
 - **[vite-plugin.ts](vite-plugin.ts)** (`yowaspAssets()`) rewrites those URLs in the app build to `klisson-toolchain:/<file>`, an address that no network request can reach. Vite therefore no longer copies the unverified toolchain (C++ library included) into the app, and nothing can download it by mistake. The build fails if `@yowasp/clang` ever locates its files differently.
 - **`createToolchainFetch(bundle)`** ([src/activate.ts](src/activate.ts)) answers those addresses from the verified files and refuses every other request. A dedicated compiler worker installs it as its global `fetch` and only then imports `@yowasp/clang`, which keeps that `fetch`. From then on the worker has no network access at all.
 
-For a project whose standard is in an overlay's `standards`, the runtime adds the overlay's files to the compiler's working directory (`overlayFiles` checks each against the manifest), its `compileFlags` to every compile step and its `linkInputs` after the program's objects on the link step ([C23 module contract](../c23-compat/README.md#using-it-from-the-runtime)).
+For a project whose standard is in an overlay's `standards`, the runtime adds the overlay's files to the compiler's working directory (`overlayFiles` checks each against the manifest), its `compileFlags` to every compile step and its `linkInputs` after the program's objects on the link step ([the rules of c23-compat's manifest](https://github.com/S-L-A-K-E-R/C23_compat/blob/main/README.md#the-manifest)).
 
 **Serving the bundle.** `toolchainBundle()`, also in [vite-plugin.ts](vite-plugin.ts), serves the pinned bundle to an app at `<base>toolchain/<bundle ID>/`: from `dist/bundle/` while `vite` runs, and copied into the build output so that `vite preview` or a static host serves it too. It serves and copies only `manifest.json` and the files it lists, and fails unless that manifest has the pinned SHA-256, so an app cannot ship a bundle its own loader would refuse. Build the bundle first. Hosting it elsewhere, with the right headers, is WEB-15.
 
@@ -76,9 +76,24 @@ For a project whose standard is in an overlay's `standards`, the runtime adds th
 | `pnpm --filter @klisson/toolchain test`                | Unit tests: manifest parser, loader, cache, archive format, C sysroot split, Vite plugins, pin.           |
 | `pnpm --filter @klisson/toolchain test:e2e`            | The browser check below. Run `build` first.                                                               |
 
-`bundle` needs the C23 module built first (`pnpm --filter @klisson/c23-compat build`); `pnpm build` at the root does both in order.
+`bundle` takes the C23 overlay already built, from the `c23-compat` package that `pnpm install` downloads ([The C23 overlay](#the-c23-overlay)).
 
-**When the pin changes.** Any change to a bundled file changes the manifest, so `bundle` fails until `src/pinned.ts` is updated. That includes upgrading `@yowasp/clang` (also add its C library revision to `LIBC_BY_YOWASP` in [scripts/bundle.ts](scripts/bundle.ts) after checking it) and adding, changing or removing a C23 unit. Removing the C23 overlay altogether means deleting its entry in `scripts/bundle.ts`; the manifest format allows a bundle without overlays.
+**When the pin changes.** Any change to a bundled file changes the manifest, so `bundle` fails until `src/pinned.ts` is updated. That includes upgrading `@yowasp/clang` (also add its C library revision to `LIBC_BY_YOWASP` in [scripts/bundle.ts](scripts/bundle.ts) after checking it) and moving to another c23-compat release. Removing the C23 overlay altogether means deleting its entry in `scripts/bundle.ts` and the `c23-compat` dependency; the manifest format allows a bundle without overlays.
+
+## The C23 overlay
+
+The overlay comes from [c23-compat](https://github.com/S-L-A-K-E-R/C23_compat), the C23 compatibility module, which has its own repository since REL-11. `package.json` names one of its releases by the address of the release's package file, and `pnpm-lock.yaml` records that file's hash (`integrity`), so `pnpm install --frozen-lockfile` refuses any other bytes. The package holds the overlay already built, `dist/c23-compat/` with its `dist/manifest.json`, and no code.
+
+`bundle` reads the package through its exports (`c23-compat/manifest.json`, `c23-compat/LICENSE` and `c23-compat/package.json`). It refuses the package unless its manifest has a format it reads, the overlay was built for the bundled `@yowasp/clang`, and every overlay file has the SHA-256 that the manifest gives. `NOTICES.txt` names the release and links to its source.
+
+To move to another release:
+
+1. Change the address in `package.json` to the new release's `.tgz` file, and run `pnpm install` to update `pnpm-lock.yaml`.
+2. Run `pnpm --filter @klisson/toolchain bundle --update-pin`. `NOTICES.txt` changes with the version, and `c23-compat.tar` as the release's changelog says.
+3. Run `pnpm test`, `pnpm build` and `pnpm test:e2e`.
+4. Commit `package.json`, `pnpm-lock.yaml` and `src/pinned.ts` together.
+
+A release is built for one `@yowasp/clang` version, which its manifest's `toolchain` names. A compiler upgrade therefore happens in c23-compat first, as a new major version, and then here, with `@yowasp/clang` and the new release together.
 
 ## Browser check
 

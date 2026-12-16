@@ -16,10 +16,10 @@
   },
   "devDependencies": {
     "@bjorn3/browser_wasi_shim": "catalog:",
-    "@klisson/c23-compat": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "@yowasp/clang": "catalog:",
+    "c23-compat": "https://github.com/S-L-A-K-E-R/C23_compat/releases/download/v0.1.0/c23-compat-0.1.0.tgz",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

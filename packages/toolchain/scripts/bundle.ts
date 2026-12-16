@@ -5,15 +5,15 @@
  *   manifest.json      sizes and SHA-256 of every file below (src/manifest.ts)
  *   llvm.core*.wasm    Clang and LLD, unchanged from @yowasp/clang
  *   sysroot-c.tar      @yowasp/clang's headers and libraries without C++ (sysroot.ts)
- *   c23-compat.tar     the C23 compatibility overlay (packages/c23-compat)
+ *   c23-compat.tar     the C23 compatibility overlay (the c23-compat package)
  *   NOTICES.txt        licences of everything above (notices/)
  *
  * `pnpm bundle --update-pin` rewrites src/pinned.ts instead of failing when the
  * content changed. Building the same inputs always gives the same bytes.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import {
@@ -22,10 +22,9 @@ import {
   parseManifest,
   type BundleFile,
   type BundleManifest,
-  type BundleOverlay,
   type FileRole,
 } from "../src/manifest.ts";
-import { writeTar } from "../src/tar.ts";
+import { c23Overlay, readC23Package, type C23Overlay, type C23Package } from "./c23-overlay.ts";
 import { splitSysroot } from "./sysroot.ts";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -61,57 +60,6 @@ function yowasp(): { version: string; gen: string } {
   return { version: pkg.version, gen };
 }
 
-function walk(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)],
-  );
-}
-
-/** The built C23 overlay, checked against its own manifest and the compiler version. */
-function c23Overlay(runtime: string): {
-  archive: Uint8Array;
-  overlay: BundleOverlay;
-  clang: string;
-} {
-  const dist = join(PACKAGE_ROOT, "node_modules", "@klisson", "c23-compat", "dist");
-  if (!existsSync(join(dist, "manifest.json"))) {
-    fail("packages/c23-compat is not built: run `pnpm --filter @klisson/c23-compat build` first.");
-  }
-  const manifest = JSON.parse(readFileSync(join(dist, "manifest.json"), "utf8")) as {
-    toolchain: string;
-    clang: string;
-    standards: string[];
-    compileFlags: string[];
-    linkInputs: string[];
-    files: Record<string, string>;
-  };
-  if (manifest.toolchain !== runtime) {
-    fail(`the C23 overlay was built for ${manifest.toolchain}, not ${runtime}. Rebuild it.`);
-  }
-  const files = new Map<string, Uint8Array>();
-  for (const path of walk(join(dist, "c23-compat"))) {
-    const name = relative(dist, path).split("\\").join("/");
-    const bytes = readFileSync(path);
-    if (manifest.files[name] !== sha256(bytes))
-      fail(`${name} does not match the C23 overlay manifest.`);
-    files.set(name, new Uint8Array(bytes));
-  }
-  const missing = Object.keys(manifest.files).filter((name) => !files.has(name));
-  if (missing.length > 0) fail(`the C23 overlay is missing ${missing.join(", ")}.`);
-  return {
-    archive: writeTar(files),
-    clang: manifest.clang,
-    overlay: {
-      name: "c23-compat",
-      file: "c23-compat.tar",
-      standards: manifest.standards,
-      compileFlags: manifest.compileFlags,
-      linkInputs: manifest.linkInputs,
-      files: manifest.files,
-    },
-  };
-}
-
 interface NoticeSource {
   file: string;
   component: string;
@@ -120,7 +68,7 @@ interface NoticeSource {
   sha256: string;
 }
 
-function notices(): Uint8Array {
+function notices(c23: C23Package): Uint8Array {
   const dir = join(PACKAGE_ROOT, "notices");
   const { notices: sources } = JSON.parse(readFileSync(join(dir, "sources.json"), "utf8")) as {
     notices: NoticeSource[];
@@ -129,10 +77,6 @@ function notices(): Uint8Array {
   const unlisted = readdirSync(dir).filter((name) => name !== "sources.json" && !listed.has(name));
   if (unlisted.length > 0)
     fail(`notices/ has files sources.json does not list: ${unlisted.join(", ")}`);
-  const c23License = readFileSync(
-    join(PACKAGE_ROOT, "node_modules", "@klisson", "c23-compat", "units", "LICENSE"),
-    "utf8",
-  );
   const rule = "=".repeat(78);
   const parts = [
     "Klisson C toolchain bundle: third-party notices",
@@ -157,12 +101,12 @@ function notices(): Uint8Array {
   parts.push(
     "",
     rule,
-    "Component: Klisson C23 compatibility runtime (c23-compat.tar), linked into C23 programs",
+    `Component: c23-compat ${c23.version}, the C23 compatibility runtime (c23-compat.tar), linked into C23 programs`,
     "Licence:   MIT-0",
-    "Source:    https://github.com/Klisson-net/website_ide/tree/main/packages/c23-compat/units",
+    `Source:    ${c23.repository}/tree/v${c23.version}`,
     rule,
     "",
-    c23License.trimEnd(),
+    c23.license.trimEnd(),
     "",
   );
   return new TextEncoder().encode(parts.join("\n"));
@@ -183,7 +127,14 @@ function pinnedSource(manifest: BundleManifest, manifestSha256: string): string 
 const { version, gen } = yowasp();
 const runtime = `@yowasp/clang ${version}`;
 const libc = LIBC_BY_YOWASP[version] ?? fail(`no recorded C library for ${runtime}.`);
-const c23 = c23Overlay(runtime);
+let c23Release: C23Package;
+let c23: C23Overlay;
+try {
+  c23Release = readC23Package();
+  c23 = c23Overlay(c23Release, runtime);
+} catch (error) {
+  fail(error instanceof Error ? error.message : String(error));
+}
 const sysroot = splitSysroot(new Uint8Array(readFileSync(join(gen, "llvm-resources.tar"))));
 
 const contents: [string, FileRole, Uint8Array][] = [
@@ -194,7 +145,7 @@ const contents: [string, FileRole, Uint8Array][] = [
   ]),
   ["sysroot-c.tar", "sysroot", sysroot.c],
   ["c23-compat.tar", "overlay", c23.archive],
-  ["NOTICES.txt", "notices", notices()],
+  ["NOTICES.txt", "notices", notices(c23Release)],
 ];
 const files: BundleFile[] = contents.map(([name, role, bytes]) => ({
   name,

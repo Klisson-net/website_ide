@@ -132,8 +132,12 @@ int main(void) {
 
 const files = (page: Page) => page.locator("ul.files li");
 const warning = (page: Page) => page.getByRole("alert");
-const ADVICE =
-  "If the program did not check for these errors, its results may be wrong. If an exercise needs more room, please tell us, so that the limit can be raised.";
+const ADVICE = "If the program did not check for these errors, its results may be wrong.";
+const OFFER =
+  "You can give programs more room once, until you close or reload this page: up to 256 MiB and 40,000 files and folders.";
+const FULL_AT_64_MIB =
+  "The program's files reached 64 MiB, the most its temporary folder can hold. Writes past it failed with “No space left on device” (ENOSPC), so a file may be cut short.";
+const REPORT = "Tell us that an exercise needs more room (GitHub, opens in a new tab)";
 
 test("a program works in a folder of its own and cannot leave it", async ({ page }) => {
   const { errors } = await openIde(page);
@@ -218,10 +222,11 @@ test("a program that fills its folder gets ENOSPC and a warning of its own", asy
   await expect(warning(page)).toHaveAccessibleName(
     "Warning: the program's temporary folder is full",
   );
-  await expect(warning(page).locator("p")).toHaveText([
-    "The program's files reached 64 MiB, the most its temporary folder can hold. Writes past it failed with “No space left on device” (ENOSPC), so a file may be cut short.",
-    ADVICE,
-  ]);
+  await expect(warning(page).locator("p")).toHaveText([FULL_AT_64_MIB, ADVICE, OFFER]);
+  await expect(warning(page).getByRole("link", { name: REPORT })).toHaveAttribute(
+    "href",
+    "https://github.com/Klisson-net/website_ide/issues/new?title=An%20exercise%20needs%20more%20room%20in%20the%20program's%20temporary%20folder",
+  );
   await expect(files(page)).toHaveText(["big.bin (67.1 MB)"]);
 
   // The warning belongs to that run: the next one starts without it.
@@ -250,10 +255,67 @@ test("a program that makes too many files gets ENOSPC and the warning says so", 
   await expect(warning(page).locator("p")).toHaveText([
     "The program's folder reached 10,000 files and folders, the most it can hold. Creating more failed with “No space left on device” (ENOSPC), so a file may be missing.",
     ADVICE,
+    OFFER,
   ]);
   // The page lists the first 100 and counts the rest.
   await expect(files(page)).toHaveCount(100);
   await expect(files(page).first()).toHaveText("f0 (0 bytes)");
   await expect(page.getByText("and 9,900 more, not listed")).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("the folder's room can be raised once, after confirming, until the page is reloaded", async ({
+  page,
+}) => {
+  const { errors } = await openIde(page);
+  const offer = warning(page).getByRole("button", { name: "Give programs more room…" });
+  const confirm = warning(page).getByRole("button", { name: "Give more room" });
+  const cancel = warning(page).getByRole("button", { name: "Cancel" });
+  const wrote = (bytes: number) => [
+    { stream: "stdout", text: `wrote ${String(bytes)} bytes, then: No space left on device\n` },
+  ];
+
+  await run(page, FILL_THE_FOLDER);
+  await expect(status(page)).toHaveText(FINISHED, FIRST_RUN);
+  expect(await outputSegments(page)).toEqual(wrote(64 * 1024 * 1024));
+
+  // The offer asks before it changes anything; Cancel changes nothing.
+  await offer.click();
+  await expect(warning(page).locator("p").last()).toHaveText(
+    "Give every program you run up to 256 MiB and 40,000 files and folders until you close or reload this page? This can be done only once, and uses more of this device's memory.",
+  );
+  await expect(confirm).toBeFocused();
+  await cancel.click();
+  await expect(offer).toBeFocused();
+
+  // Confirmed: the warning says so, and the next runs get the raised limits.
+  await offer.click();
+  await confirm.click();
+  const done = warning(page).locator("p").last();
+  await expect(done).toHaveText(
+    "Done: until you close or reload this page, programs get up to 256 MiB and 40,000 files and folders. Press Run to run the program again.",
+  );
+  await expect(done).toBeFocused();
+  await expect(warning(page).getByRole("button")).toHaveCount(0);
+
+  await run(page);
+  await expect(status(page)).toHaveText(FINISHED, LATER_RUN);
+  expect(await outputSegments(page)).toEqual(wrote(256 * 1024 * 1024));
+  await expect(files(page)).toHaveText(["big.bin (268.4 MB)"]);
+  // Only once: at the raised limits, nothing more is offered.
+  await expect(warning(page).locator("p")).toHaveText([
+    "The program's files reached 256 MiB, the most its temporary folder can hold. Writes past it failed with “No space left on device” (ENOSPC), so a file may be cut short.",
+    ADVICE,
+    "The room was already raised once for this page, and it cannot be raised again.",
+  ]);
+  await expect(warning(page).getByRole("button")).toHaveCount(0);
+  await expect(warning(page).getByRole("link", { name: REPORT })).toBeVisible();
+  expect(errors).toEqual([]);
+
+  // The choice is not stored: after a reload, runs get the default limits again.
+  await page.reload();
+  await run(page, FILL_THE_FOLDER);
+  await expect(status(page)).toHaveText(FINISHED, FIRST_RUN);
+  expect(await outputSegments(page)).toEqual(wrote(64 * 1024 * 1024));
+  await expect(offer).toBeVisible();
 });

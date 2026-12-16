@@ -23,7 +23,7 @@ pnpm build   # production build in apps/ide/dist, C toolchain bundle included
 pnpm dev     # start the IDE at http://localhost:5173
 ```
 
-Run in the IDE needs the C toolchain bundle, which `pnpm build` makes. To build only the bundle, run `pnpm --filter @klisson/c23-compat build` and then `pnpm --filter @klisson/toolchain bundle`.
+Run in the IDE needs the C toolchain bundle, which `pnpm build` makes. To build only the bundle, run `pnpm --filter @klisson/toolchain bundle`.
 
 ## Checks
 

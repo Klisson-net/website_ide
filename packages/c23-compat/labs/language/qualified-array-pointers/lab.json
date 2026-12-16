@@ -1,4 +1,0 @@
-{
-  "title": "Passing an array of arrays to a function that takes it as const",
-  "language": ["qualified-array-pointers"]
-}

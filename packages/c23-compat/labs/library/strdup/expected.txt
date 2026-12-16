@@ -1,4 +1,0 @@
-original "Ida", copy "Ada"
-key "colour", value "purple"
-label "Ada", 3 characters
-label "Grace Ho", 8 characters

@@ -1,4 +1,0 @@
-{
-  "title": "enum E : T: enumerations with a fixed underlying type",
-  "language": ["enum-fixed-type"]
-}

@@ -1,4 +1,0 @@
-{
-  "title": "memccpy: join strings into a fixed buffer and know whether they fit",
-  "library": ["memccpy"]
-}

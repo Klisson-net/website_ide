@@ -1,6 +1,0 @@
-IS_IEC_60559: 1 1 1
-macros: signaling signaling signaling
-static: signaling -signaling signaling
-constexpr: -signaling signaling signaling
-automatic: signaling signaling -signaling
-after arithmetic: quiet quiet

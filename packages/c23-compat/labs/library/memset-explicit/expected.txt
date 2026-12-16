@@ -1,4 +1,0 @@
-accepted: yes
-returned the buffer: yes
-all 32 bytes are zero: yes
-key: 12 FF FF 78

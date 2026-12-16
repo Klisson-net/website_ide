@@ -1,3 +1,0 @@
-in 24 bytes: "home/ada/notes.txt", complete
-in 12 bytes: "home/ada/no", cut
-key "name", value "Ada"

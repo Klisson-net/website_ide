@@ -1,7 +1,0 @@
-{
-  "title": "strfromd, strfromf and strfroml: floating-point to string",
-  "reference": "ISO/IEC 9899:2024, 7.24",
-  "provides": ["strfromd", "strfromf", "strfroml"],
-  "identifiers": ["strfromd", "strfromf", "strfroml"],
-  "testLinkFlags": ["-lc-printscan-long-double"]
-}

@@ -1,4 +1,0 @@
-{
-  "title": "iszero, issubnormal, issignaling, iscanonical, canonicalize and iseqsig",
-  "library": ["iscanonical, issignaling, issubnormal, iszero", "canonicalize", "iseqsig"]
-}

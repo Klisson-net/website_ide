@@ -1,5 +1,0 @@
-{
-  "title": "Variadic functions without a named parameter, and va_start(args)",
-  "language": ["variadic-without-named"],
-  "library": ["va_start with one argument"]
-}

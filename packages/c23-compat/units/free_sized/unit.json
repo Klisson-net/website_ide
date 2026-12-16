@@ -1,7 +1,0 @@
-{
-  "title": "free_sized and free_aligned_sized",
-  "reference": "ISO/IEC 9899:2024, 7.24",
-  "provides": ["free_sized", "free_aligned_sized"],
-  "identifiers": ["free_sized", "free_aligned_sized"],
-  "crossCheckSkipped": "glibc 2.39, the native C library used as the second implementation, does not have free_sized or free_aligned_sized."
-}

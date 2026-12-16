@@ -1,4 +1,0 @@
-{
-  "title": "static_assert: compile-time checks, now without a message",
-  "language": ["static-assert-message"]
-}

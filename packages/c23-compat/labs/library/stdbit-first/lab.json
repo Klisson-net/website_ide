@@ -1,9 +1,0 @@
-{
-  "title": "<stdbit.h>: find the first 0 or 1 bit, from either end",
-  "library": [
-    "stdc_first_leading_one",
-    "stdc_first_leading_zero",
-    "stdc_first_trailing_one",
-    "stdc_first_trailing_zero"
-  ]
-}

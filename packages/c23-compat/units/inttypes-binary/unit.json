@@ -1,9 +1,0 @@
-{
-  "title": "The PRIb, PRIB and SCNb macros for the b and B conversions",
-  "reference": "ISO/IEC 9899:2024, 7.8.1",
-  "provides": ["PRIb and PRIB macros", "SCNb macros"],
-  "identifiers": [
-    "PRI{b,B}{8,16,32,64,LEAST8,LEAST16,LEAST32,LEAST64,FAST8,FAST16,FAST32,FAST64,MAX,PTR}",
-    "SCNb{8,16,32,64,LEAST8,LEAST16,LEAST32,LEAST64,FAST8,FAST16,FAST32,FAST64,MAX,PTR}"
-  ]
-}

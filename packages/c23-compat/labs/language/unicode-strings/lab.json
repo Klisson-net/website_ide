@@ -1,4 +1,0 @@
-{
-  "title": "u8, u and U strings: UTF-8, UTF-16 and UTF-32",
-  "language": ["unicode-strings", "utf8-string-type", "no-mixed-concatenation"]
-}

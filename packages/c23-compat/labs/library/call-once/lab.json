@@ -1,4 +1,0 @@
-{
-  "title": "call_once in <stdlib.h>: run an initialization only once",
-  "library": ["call_once, once_flag, ONCE_FLAG_INIT in <stdlib.h>"]
-}

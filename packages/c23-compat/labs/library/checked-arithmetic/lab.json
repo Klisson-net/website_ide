@@ -1,4 +1,0 @@
-{
-  "title": "ckd_add, ckd_sub and ckd_mul: integer arithmetic that reports overflow",
-  "library": ["ckd_add, ckd_sub, ckd_mul"]
-}

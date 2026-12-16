@@ -1,7 +1,0 @@
-{
-  "title": "memalignment: the alignment an address satisfies",
-  "reference": "ISO/IEC 9899:2024, 7.24",
-  "provides": ["memalignment"],
-  "identifiers": ["memalignment"],
-  "crossCheckSkipped": "glibc 2.39, the native C library used as the second implementation, does not have memalignment."
-}

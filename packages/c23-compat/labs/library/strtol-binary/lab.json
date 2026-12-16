@@ -1,4 +1,0 @@
-{
-  "title": "strtol and its family: read binary numbers written with the prefix 0b",
-  "library": ["strtol family reads 0b", "strtoimax and strtoumax read 0b", "wcstol family reads 0b"]
-}

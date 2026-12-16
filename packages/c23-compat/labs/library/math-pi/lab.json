@@ -1,4 +1,0 @@
-{
-  "title": "sinpi, cospi, tanpi and their inverses: angles in half-turns, exact at right angles",
-  "library": ["sinpi", "cospi", "tanpi", "asinpi", "acospi", "atanpi", "atan2pi"]
-}

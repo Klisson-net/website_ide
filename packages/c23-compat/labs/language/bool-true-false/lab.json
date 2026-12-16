@@ -1,4 +1,0 @@
-{
-  "title": "true and false: constants of type bool, also in #if",
-  "language": ["bool-constants"]
-}

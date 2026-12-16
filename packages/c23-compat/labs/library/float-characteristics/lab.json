@@ -1,9 +1,0 @@
-{
-  "title": "<float.h> in C23: IEC 60559 check, largest normalized value, signaling NaN, INFINITY and NAN",
-  "library": [
-    "FLT_IS_IEC_60559, DBL_IS_IEC_60559, LDBL_IS_IEC_60559",
-    "FLT_NORM_MAX, DBL_NORM_MAX, LDBL_NORM_MAX",
-    "FLT_SNAN, DBL_SNAN, LDBL_SNAN",
-    "INFINITY and NAN in <float.h>"
-  ]
-}

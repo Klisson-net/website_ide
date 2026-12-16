@@ -1,4 +1,0 @@
-{
-  "title": "strftime %OB and %Ob: month names that stand alone, as in a calendar heading",
-  "library": ["strftime %Ob and %OB"]
-}

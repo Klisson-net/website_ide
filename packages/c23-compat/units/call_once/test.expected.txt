@@ -1,2 +1,0 @@
-setup ran 1 time(s), other ran 1 time(s)
-four flags in an array and a structure, five rounds: 4 runs

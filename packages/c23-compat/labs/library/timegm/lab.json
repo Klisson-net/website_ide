@@ -1,4 +1,0 @@
-{
-  "title": "timegm: compute with dates and times in UTC, whatever the time zone",
-  "library": ["timegm"]
-}

@@ -1,4 +1,0 @@
-{
-  "title": "memalignment: check that an address is aligned enough for a type",
-  "library": ["memalignment"]
-}

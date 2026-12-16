@@ -1,4 +1,0 @@
-{
-  "title": "int f(); means int f(void): every function has a prototype",
-  "language": ["empty-parameter-list", "no-identifier-lists"]
-}

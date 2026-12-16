@@ -1,4 +1,0 @@
-{
-  "title": "__has_include and __STDC_VERSION__: test what the compiler offers",
-  "language": ["has-include", "stdc-version"]
-}

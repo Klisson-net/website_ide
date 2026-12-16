@@ -1,4 +1,0 @@
-{
-  "title": "memset_explicit: wipe a secret in a way the compiler keeps",
-  "library": ["memset_explicit"]
-}

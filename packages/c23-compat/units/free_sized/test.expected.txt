@@ -1,3 +1,0 @@
-1000 rounds of malloc, calloc and realloc released with free_sized
-100 rounds of aligned_alloc released with free_aligned_sized
-null pointers do nothing

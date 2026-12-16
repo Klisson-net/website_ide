@@ -1,6 +1,0 @@
-{
-  "title": "call_once, once_flag and ONCE_FLAG_INIT in <stdlib.h>",
-  "reference": "ISO/IEC 9899:2024, 7.24",
-  "provides": ["call_once, once_flag, ONCE_FLAG_INIT in <stdlib.h>"],
-  "identifiers": ["call_once", "once_flag", "ONCE_FLAG_INIT"]
-}

@@ -1,4 +1,0 @@
-{
-  "title": "atomic_char8_t: a UTF-8 code unit that threads can share",
-  "library": ["atomic_char8_t, ATOMIC_CHAR8_T_LOCK_FREE"]
-}

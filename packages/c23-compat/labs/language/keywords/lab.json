@@ -1,4 +1,0 @@
-{
-  "title": "alignas, alignof, bool, static_assert and thread_local: keywords that need no header",
-  "language": ["keywords"]
-}

@@ -46,11 +46,12 @@ The first `pnpm test:e2e` on a machine needs the browsers: run `pnpm --filter @k
 | -------------------------- | ---------------------------------------------------------------------------- |
 | `apps/ide`                 | Browser IDE application (React, Vite, TypeScript)                            |
 | `packages/core`            | Portable project model: stable project and file IDs, manifest format         |
-| `packages/c23-compat`      | C23 library functions that wasi-libc lacks, removable one by one             |
 | `packages/toolchain`       | Pinned, digest-checked C toolchain bundle and its loader (WEB-02)            |
 | `packages/browser-runtime` | Builds and runs one C17 file in browser workers with that bundle (WEB-05)    |
 | `packages/*`               | Portable shared packages, added as tasks need them                           |
 | `experiments/*`            | Frozen evaluation records (WEB-01), each with its own toolchain and lockfile |
+
+The C23 compatibility module, C23 library functions that wasi-libc lacks, has its own repository, [C23_compat](https://github.com/S-L-A-K-E-R/C23_compat). `packages/toolchain` takes its overlay from one of its releases, pinned like any other package ([The C23 overlay](packages/toolchain/README.md#the-c23-overlay)).
 
 Shared tool versions live in the `catalog` section of `pnpm-workspace.yaml`. The [repository and package map](https://github.com/Klisson-net/desktop-ide/blob/main/docs/repositories-and-packages.md) lists the proposed packages and the dependencies each may have.
 

@@ -1,8 +1,0 @@
-{
-  "title": "bit-precise integer arguments for the type-generic macros that <tgmath.h> had before C23",
-  "reference": "ISO/IEC 9899:2024, 7.27 paragraph 7 and 6.2.5",
-  "provides": ["bit-precise integer arguments to the type-generic macros"],
-  "identifiers": [],
-  "testLinkFlags": ["-lc-printscan-long-double"],
-  "crossCheckSkipped": "No native implementation is at hand: Clang's own <tgmath.h> has the same gap, and GCC 13 has no bit-precise integer types."
-}

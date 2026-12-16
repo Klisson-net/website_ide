@@ -1,5 +1,0 @@
-{
-  "title": "_BitInt(N): integers of exactly N bits",
-  "language": ["bitint"],
-  "library": ["BITINT_MAXWIDTH and *_WIDTH in <limits.h>"]
-}

@@ -1,5 +1,0 @@
-{
-  "title": "nullptr: a null pointer constant that is never an integer",
-  "language": ["nullptr"],
-  "library": ["nullptr_t"]
-}

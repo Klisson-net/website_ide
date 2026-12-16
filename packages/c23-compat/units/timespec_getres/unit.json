@@ -1,6 +1,0 @@
-{
-  "title": "timespec_getres: resolution of timespec_get",
-  "reference": "ISO/IEC 9899:2024, 7.29",
-  "provides": ["timespec_getres"],
-  "identifiers": ["timespec_getres"]
-}

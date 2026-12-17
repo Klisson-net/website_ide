@@ -33,7 +33,7 @@ const progress = (overrides: Partial<BundleProgress> = {}): BundleProgress => ({
   source: "network",
   ...overrides,
 });
-const done = (outcome: RunOutcome): string => statusText({ kind: "done", outcome });
+const done = (outcome: RunOutcome): string => statusText({ kind: "done", outcome, source: "" });
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 /** A program that ended by itself, with no output and no files. */
 const nothing = { output: [], counts: NO_OUTPUT, files: [], fileLimit: null };

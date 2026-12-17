@@ -22,7 +22,7 @@ import {
 export type RunView =
   | { readonly kind: "idle" }
   | { readonly kind: "running"; readonly stage: RunStage | null }
-  | { readonly kind: "done"; readonly outcome: RunOutcome }
+  | { readonly kind: "done"; readonly outcome: RunOutcome; readonly source: string }
   /** Run was pressed with a standard input over its limit; nothing started. */
   | { readonly kind: "input-too-large"; readonly bytes: number; readonly limit: number };
 

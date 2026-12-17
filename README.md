@@ -6,6 +6,12 @@ Klisson (pronounced /kli.sɔ̃/, "K-Li-SSON") is a planned, free C and C++ works
 
 The preview uses a plain text area. Saving, a terminal that accepts input during execution and C++ support are still planned. The [project handbook](https://github.com/Klisson-net/project-info) records the product decisions, and its [implementation checklist](https://github.com/Klisson-net/project-info/blob/main/TODO.md) defines the tasks.
 
+### Compiler messages (IDE-10)
+
+Choose an underlined error or warning with a click or with Tab and Enter. The editor puts the caret at the reported position. The numbers in the transcript are Clang's original line and byte column. The editor accounts for UTF-8, including accented letters, before moving the caret.
+
+If you edit the source during or after a build, the previous messages stay visible. Run again or restore the exact draft to enable navigation. Messages without a valid position in `main.c` stay as text. Program output is always separate and cannot create navigation buttons.
+
 ### Keyboard commands (F-14a)
 
 | Action                            | Windows, Linux and ChromeOS | macOS               |

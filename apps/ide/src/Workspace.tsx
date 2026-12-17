@@ -5,8 +5,10 @@ import {
   NO_OUTPUT,
   type StreamCounts,
 } from "@klisson/browser-runtime";
-import { useEffect, useRef, useState } from "react";
+import { createFileId, type SourceRange } from "@klisson/core";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CommandButton } from "./CommandButton";
+import { CompilerMessages } from "./CompilerMessages";
 import {
   DESKTOP_DOWNLOAD_URL,
   fileLimitsFor,
@@ -52,7 +54,7 @@ const NOTHING_YET: LiveOutput = { segments: [], counts: NO_OUTPUT };
 /**
  * One C17 file, its standard input, Run and Stop buttons and what the run
  * gave (WEB-05 to WEB-08). Plain text areas stand in for the editor (IDE-04,
- * IDE-20) and the terminal (WEB-14), and the output view is minimal (IDE-10).
+ * IDE-20) and the terminal (WEB-14). Compiler messages point into the built draft.
  *
  * Compiling and running happen in workers, so the editor stays usable during
  * a run. Stop ends the run's busy worker at once. The program's output appears
@@ -69,6 +71,8 @@ const NOTHING_YET: LiveOutput = { segments: [], counts: NO_OUTPUT };
  */
 export function Workspace() {
   const [source, setSource] = useState(STARTER_SOURCE);
+  const [fileId] = useState(() => createFileId(crypto));
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [stdin, setStdin] = useState("");
   const [view, setView] = useState<RunView>({ kind: "idle" });
   const [live, setLive] = useState<LiveOutput>(NOTHING_YET);
@@ -166,10 +170,10 @@ export function Workspace() {
               ? { segments: received.end().segments(), counts: outcome.counts }
               : NOTHING_YET,
           );
-          setView({ kind: "done", outcome });
+          setView({ kind: "done", source, outcome });
         },
         (error: unknown) => {
-          setView({ kind: "done", outcome: { kind: "failed", message: String(error) } });
+          setView({ kind: "done", source, outcome: { kind: "failed", message: String(error) } });
         },
       );
   };
@@ -179,9 +183,16 @@ export function Workspace() {
   };
 
   const outcome = view.kind === "done" ? view.outcome : null;
-  // "None" only after a build: a failed download never reached the compiler.
-  const diagnostics =
-    outcome !== null && "diagnostics" in outcome ? outcome.diagnostics.trimEnd() || "None" : "";
+  const compiled = view.kind === "done" ? view.source : "";
+  const navigate = useCallback(
+    (range: SourceRange): void => {
+      const field = editor.current;
+      if (!field || range.fileId !== fileId || field.value !== compiled) return;
+      field.setSelectionRange(range.start.offset, range.end.offset);
+      field.focus();
+    },
+    [compiled, fileId],
+  );
   // While running, what has arrived so far; afterwards, all the outcome kept.
   const shown = running || (outcome !== null && "output" in outcome) ? live : NOTHING_YET;
   const notices = cutNotices(shown.counts);
@@ -237,6 +248,8 @@ export function Workspace() {
         <label htmlFor="source">main.c</label>
         <textarea
           id="source"
+          ref={editor}
+          dir="ltr"
           value={source}
           onChange={(event) => {
             setSource(event.target.value);
@@ -317,10 +330,13 @@ export function Workspace() {
         </p>
       )}
 
-      <section aria-labelledby="diagnostics-title">
-        <h2 id="diagnostics-title">Compiler messages</h2>
-        <pre className="diagnostics">{diagnostics}</pre>
-      </section>
+      <CompilerMessages
+        transcript={outcome !== null && "diagnostics" in outcome ? outcome.diagnostics : null}
+        fileId={fileId}
+        compiled={compiled}
+        current={source === compiled}
+        navigate={navigate}
+      />
 
       <section className="stdin">
         <label htmlFor="stdin">{STDIN_LABEL}</label>

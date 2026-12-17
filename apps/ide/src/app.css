@@ -1,6 +1,6 @@
 /*
  * Minimal styles for the WEB-05 preview. Themes, design tokens and the real
- * editor and output panels come later (IDE-01, IDE-10, IDE-18).
+ * editor come later (IDE-01, IDE-18).
  */
 :root {
   /* Also in CSS, not only in index.html: the build rewrites light-dark() for
@@ -208,4 +208,49 @@ pre {
 
 .files .path {
   font-family: ui-monospace, "Cascadia Mono", "Source Code Pro", Menlo, Consolas, monospace;
+}
+
+/* Compiler messages stay separate from the program's scrolling streams.
+   Links keep the original compiler text so copied diagnostics are unchanged. */
+.diagnostics {
+  --diagnostic-error: light-dark(#a3300b, #ff9b7a);
+  --diagnostic-warning: light-dark(#824803, #ffce80);
+  --diagnostic-note: light-dark(#164f86, #98caff);
+  border-inline-start-width: 0.25rem;
+  background-color: color-mix(in srgb, CanvasText 3%, Canvas);
+}
+
+.diagnostic {
+  color: var(--diagnostic-note);
+  font-weight: 600;
+}
+
+.diagnostic.error {
+  color: var(--diagnostic-error);
+}
+
+.diagnostic.warning {
+  color: var(--diagnostic-warning);
+}
+
+button.diagnostic {
+  max-inline-size: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+button.diagnostic:hover {
+  text-decoration-thickness: 2px;
+}
+
+@media (forced-colors: active) {
+  button.diagnostic {
+    color: LinkText;
+  }
 }

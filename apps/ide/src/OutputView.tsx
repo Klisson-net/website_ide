@@ -32,6 +32,7 @@ export const OutputView = memo(function OutputView({
       dir="ltr"
       // A scrolling box must be reachable with the keyboard to be scrolled with it.
       tabIndex={0}
+      role="group"
       aria-labelledby="output-title"
       onScroll={(event) => {
         const element = event.currentTarget;

@@ -41,3 +41,11 @@ Format version 0 is experimental. `parseProjectManifest` reports every problem i
 ## Record and profile IDs (F-13)
 
 `createRecordId` and `createProfileId` make the IDs of stored records (`rec_`) and local profiles (`prf_`), in the same form as project and file IDs. A record ID is never a storage counter, so records from different devices and exports never collide. All of a learner's data belongs to a profile ID, even while a device has only one profile. [`@klisson/storage`](../storage/README.md) uses both in its record envelope.
+
+## Compiler diagnostics (CORE-04)
+
+A `Diagnostic` carries a severity, message, original location (if given) and a nullable editor range. Only a non-null range names a project file by its stable ID. A linker error can have no location, and a message about a system header can have a location without an editor range.
+
+Call `sourceMapper(sources)` once per build with the **exact text compiled**, keyed by project path and file ID. Preserve line endings and any UTF-8 byte-order mark when decoding bytes. Omit files that cannot be decoded as UTF-8. Pass the returned function a relative path, start and optional exclusive end. The input positions count lines and UTF-8 bytes from one. The result counts lines and UTF-16 columns from one and UTF-16 offsets from zero. A missing end gives a caret. For example, after `é🌍` on line one, byte column 7 maps to editor column 4 and offset 3.
+
+The mapper indexes lines on demand. A path outside the supplied set, an ambiguous path, a position inside a multibyte character, a reversed range or a position past a line returns `null`. It never opens a file. The caller must match the build to the editor revision before navigating. The [browser adapter](../browser-runtime/src/diagnostics.ts) reads the compiler's plain text, keeping compiler-specific parsing out of this package.

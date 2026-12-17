@@ -26,3 +26,11 @@ export {
   type ProjectResult,
 } from "./manifest";
 export type { Project, ProjectFile } from "./project";
+export {
+  sourceMapper,
+  type BytePosition,
+  type Diagnostic,
+  type DiagnosticSource,
+  type SourcePosition,
+  type SourceRange,
+} from "./diagnostics";

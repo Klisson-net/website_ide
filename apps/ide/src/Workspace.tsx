@@ -6,6 +6,7 @@ import {
   type StreamCounts,
 } from "@klisson/browser-runtime";
 import { useEffect, useRef, useState } from "react";
+import { CommandButton } from "./CommandButton";
 import {
   DESKTOP_DOWNLOAD_URL,
   fileLimitsFor,
@@ -34,6 +35,7 @@ import {
   type RunView,
 } from "./run-view";
 import { STARTER_SOURCE } from "./starter";
+import { useCommands } from "./useCommands";
 
 /** Where the toolchain bundle folders are served (toolchainBundle() in vite.config.ts). */
 const toolchainUrl = (): string =>
@@ -109,7 +111,7 @@ export function Workspace() {
   const running = view.kind === "running";
 
   const run = (): void => {
-    if (running) return;
+    if (stopRun.current !== null) return;
     // The run gets its own copies: edits made while it runs do not change it.
     const snapshot = new TextEncoder().encode(source);
     const input = new TextEncoder().encode(stdin);
@@ -188,6 +190,47 @@ export function Workspace() {
   const fileLimit = outcome !== null && "fileLimit" in outcome ? outcome.fileLimit : null;
   const download = downloadProgress(view);
 
+  const canRaise = fileLimit !== null && room === "default";
+  const commands = useCommands({
+    "klisson.run": {
+      labelKey: "run",
+      enabled: !running,
+      shortcuts: { other: "Control+Enter", mac: "Meta+Enter" },
+      execute: run,
+    },
+    "klisson.stop": {
+      labelKey: "stop",
+      enabled: running,
+      shortcuts: { other: "Control+Shift+Enter", mac: "Meta+Shift+Enter" },
+      execute: stop,
+    },
+    "klisson.folder.offer": {
+      labelKey: "offerRoom",
+      enabled: canRaise && !confirming,
+      execute: () => {
+        focusNext.current = "question";
+        setConfirming(true);
+      },
+    },
+    "klisson.folder.confirm": {
+      labelKey: "confirmRoom",
+      enabled: canRaise && confirming,
+      execute: () => {
+        focusNext.current = "done";
+        setRoom("raised");
+        setConfirming(false);
+      },
+    },
+    "klisson.folder.cancel": {
+      labelKey: "cancelRoom",
+      enabled: canRaise && confirming,
+      execute: () => {
+        focusNext.current = "offer";
+        setConfirming(false);
+      },
+    },
+  });
+
   return (
     <>
       <section className="editor" aria-label="Source">
@@ -207,13 +250,8 @@ export function Workspace() {
       </section>
 
       <div className="toolbar">
-        {/* aria-disabled rather than disabled, so keyboard focus stays on the button. */}
-        <button type="button" onClick={run} aria-disabled={running}>
-          Run
-        </button>
-        <button type="button" className="stop" onClick={stop} aria-disabled={!running}>
-          Stop
-        </button>
+        <CommandButton command={commands.get("klisson.run")} />
+        <CommandButton command={commands.get("klisson.stop")} className="stop" />
         <span className="profile">C17, runs in this browser</span>
       </div>
 
@@ -238,42 +276,18 @@ export function Workspace() {
             <div className="confirm">
               <p id="folder-room-question">{FOLDER_ROOM.question(RAISED_FILE_LIMITS)}</p>
               <div className="toolbar">
-                <button
-                  type="button"
-                  aria-describedby="folder-room-question"
+                <CommandButton
+                  command={commands.get("klisson.folder.confirm")}
+                  describedBy="folder-room-question"
                   ref={questionButton}
-                  onClick={() => {
-                    focusNext.current = "done";
-                    setRoom("raised");
-                    setConfirming(false);
-                  }}
-                >
-                  {FOLDER_ROOM.confirmButton}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    focusNext.current = "offer";
-                    setConfirming(false);
-                  }}
-                >
-                  {FOLDER_ROOM.cancelButton}
-                </button>
+                />
+                <CommandButton command={commands.get("klisson.folder.cancel")} />
               </div>
             </div>
           ) : (
             <>
               <p>{FOLDER_ROOM.offer(RAISED_FILE_LIMITS)}</p>
-              <button
-                type="button"
-                ref={offerButton}
-                onClick={() => {
-                  focusNext.current = "question";
-                  setConfirming(true);
-                }}
-              >
-                {FOLDER_ROOM.offerButton}
-              </button>
+              <CommandButton command={commands.get("klisson.folder.offer")} ref={offerButton} />
             </>
           )}
           <ul className="links">

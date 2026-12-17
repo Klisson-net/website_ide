@@ -13,8 +13,12 @@ describe("App", () => {
   it("opens with a hello-world main.c, a Run button, an unavailable Stop and a ready status", () => {
     expect(html).toContain('<label for="source">main.c</label>');
     expect(html).toContain("printf(&quot;Hello, world!\\n&quot;);");
-    expect(html).toMatch(/<button type="button" aria-disabled="false">Run<\/button>/);
-    expect(html).toMatch(/<button type="button" class="stop" aria-disabled="true">Stop<\/button>/);
+    expect(html).toMatch(
+      /<button [^>]*data-command="klisson\.run" aria-disabled="false"[^>]*>Run<kbd/,
+    );
+    expect(html).toMatch(
+      /<button [^>]*data-command="klisson\.stop" aria-disabled="true"[^>]*>Stop<kbd/,
+    );
     expect(html).toContain(
       '<p class="status" role="status">Ready. The first run downloads the C compiler.</p>',
     );

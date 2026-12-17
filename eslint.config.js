@@ -40,6 +40,21 @@ export default defineConfig(
     extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite],
   },
   {
+    files: ["apps/ide/src/**/*.tsx"],
+    ignores: ["apps/ide/src/CommandButton.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            'JSXOpeningElement[name.name="button"], JSXAttribute[name.name="onClick"], JSXAttribute[name.name="role"][value.value="button"]',
+          message:
+            "Use CommandButton with a registered command so mouse and keyboard share availability.",
+        },
+      ],
+    },
+  },
+  {
     files: ["*.{js,ts}", "apps/*/*.{js,ts}", "apps/*/e2e/**/*.ts", "packages/*/*.{js,ts}"],
     languageOptions: {
       globals: globals.node,

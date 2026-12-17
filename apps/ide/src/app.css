@@ -6,6 +6,9 @@
   /* Also in CSS, not only in index.html: the build rewrites light-dark() for
      older browsers, and its rewrite needs this declaration to pick a colour. */
   color-scheme: light dark;
+  /* Give contrast checks an explicit surface, including in forced colours. */
+  background-color: Canvas;
+  color: CanvasText;
   font-family: system-ui, sans-serif;
   line-height: 1.5;
 }
@@ -54,8 +57,34 @@ textarea {
 }
 
 button {
+  /* Native button faces can pair a light surface with white text in dark mode. */
+  appearance: none;
+  background-color: color-mix(in srgb, CanvasText 6%, Canvas);
+  color: CanvasText;
+  border: 1px solid GrayText;
+  border-radius: 0.3rem;
   font: inherit;
-  padding: 0.35rem 1.5rem;
+  padding: 0.35rem 1rem;
+}
+
+button[aria-disabled="false"]:hover {
+  border-color: currentColor;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+button kbd {
+  display: inline-block;
+  margin-inline-start: 0.75em;
+  padding-inline-start: 0.75em;
+  border-inline-start: 1px solid GrayText;
+  font: inherit;
+  font-size: 0.85em;
+  white-space: nowrap;
 }
 
 button[aria-disabled="true"] {

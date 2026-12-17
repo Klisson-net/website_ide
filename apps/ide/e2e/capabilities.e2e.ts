@@ -280,7 +280,10 @@ test("the folder's room can be raised once, after confirming, until the page is 
   expect(await outputSegments(page)).toEqual(wrote(64 * 1024 * 1024));
 
   // The offer asks before it changes anything; Cancel changes nothing.
+  await expect(offer).toHaveAttribute("data-command", "klisson.folder.offer");
   await offer.click();
+  await expect(confirm).toHaveAttribute("data-command", "klisson.folder.confirm");
+  await expect(cancel).toHaveAttribute("data-command", "klisson.folder.cancel");
   await expect(warning(page).locator("p").last()).toHaveText(
     "Give every program you run up to 256 MiB and 40,000 files and folders until you close or reload this page? This can be done only once, and uses more of this device's memory.",
   );

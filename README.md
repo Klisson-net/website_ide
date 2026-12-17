@@ -6,6 +6,15 @@ Klisson (pronounced /kli.sɔ̃/, "K-Li-SSON") is a planned, free C and C++ works
 
 The preview uses a plain text area. Saving, a terminal that accepts input during execution and C++ support are still planned. The [project handbook](https://github.com/Klisson-net/project-info) records the product decisions, and its [implementation checklist](https://github.com/Klisson-net/project-info/blob/main/TODO.md) defines the tasks.
 
+### Keyboard commands (F-14a)
+
+| Action                            | Windows, Linux and ChromeOS | macOS               |
+| --------------------------------- | --------------------------- | ------------------- |
+| Run the current draft             | Ctrl+Enter                  | Command+Enter       |
+| Stop the current build or program | Ctrl+Shift+Enter            | Command+Shift+Enter |
+
+Both shortcuts work from the source and standard input boxes. Focus stays where you were typing. The buttons show the active shortcuts, and you can still reach them with Tab and activate them with Enter or Space. [How commands are bound](packages/core/README.md#workspace-commands-f-14a).
+
 ## Requirements
 
 | Tool    | Version              | Where it is pinned                                                              |

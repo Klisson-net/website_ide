@@ -34,3 +34,11 @@ export {
   type SourcePosition,
   type SourceRange,
 } from "./diagnostics";
+export {
+  commandRegistry,
+  ShortcutConflict,
+  type CommandBinding,
+  type CommandDefinition,
+  type Shortcut,
+  type ShortcutPlatform,
+} from "./commands";

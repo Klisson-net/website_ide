@@ -49,3 +49,11 @@ A `Diagnostic` carries a severity, message, original location (if given) and a n
 Call `sourceMapper(sources)` once per build with the **exact text compiled**, keyed by project path and file ID. Preserve line endings and any UTF-8 byte-order mark when decoding bytes. Omit files that cannot be decoded as UTF-8. Pass the returned function a relative path, start and optional exclusive end. The input positions count lines and UTF-8 bytes from one. The result counts lines and UTF-16 columns from one and UTF-16 offsets from zero. A missing end gives a caret. For example, after `é🌍` on line one, byte column 7 maps to editor column 4 and offset 3.
 
 The mapper indexes lines on demand. A path outside the supplied set, an ambiguous path, a position inside a multibyte character, a reversed range or a position past a line returns `null`. It never opens a file. The caller must match the build to the editor revision before navigating. The [browser adapter](../browser-runtime/src/diagnostics.ts) reads the compiler's plain text, keeping compiler-specific parsing out of this package.
+
+## Workspace commands (F-14a)
+
+`commandRegistry(platform, definitions, overrides)` binds stable command IDs to label keys, availability, per-platform shortcuts and actions for the current workspace state. A control gets its binding by ID. The keyboard goes through the same invocation and availability check. A host should consume the event only when `handleKey` returns true. The browser adapter also checks AltGraph.
+
+Override a shortcut by ID or pass `null` to remove it. Bindings use the names from `aria-keyshortcuts`, for example `Control+Shift+Enter` or `Meta+K`. The current grammar allows Control or Meta, optional Shift, and Enter, A–Z, 0–9 or F1–F12. The two defaults use Enter so they need no layout-specific letter, digit or punctuation. Some combinations may already belong to the browser or operating system.
+
+Construct a new registry before applying changes. A swap can be made in one operation. An invalid chord raises a RangeError and a duplicate raises a `ShortcutConflict` naming both commands. The previous registry still works. The settings editor, validation of persisted preferences and storage are deferred to IDE-17. This package never reads the keyboard or device storage directly.

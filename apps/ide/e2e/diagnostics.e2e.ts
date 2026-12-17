@@ -33,9 +33,7 @@ test("jump by keyboard to an error after UTF-8 text, fix it and rerun", async ({
   await expect(target).toHaveAttribute("data-command", "klisson.goToDiagnostic");
   await expect(target).toHaveText(/main\.c:3:\d+: error: use of undeclared identifier 'missing'/);
   await expect(output(page)).toHaveText("");
-  for (let i = 0; i < 4 && !(await target.evaluate((el) => document.activeElement === el)); i++) {
-    await page.keyboard.press("Tab");
-  }
+  await page.keyboard.press("ControlOrMeta+F8");
   await expect(target).toBeFocused();
   await expect(target).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Enter");
@@ -107,10 +105,16 @@ test("an edit before compilation ends cannot redirect a diagnostic to the new dr
   await expect(jump(page)).toHaveCount(0);
   await expect(page.getByText(/^The source has changed/)).toBeVisible();
   await expect(editor(page)).toHaveValue(changed);
+  await page.keyboard.press("ControlOrMeta+F8");
+  await expect(editor(page)).toBeFocused();
   // Restoring the exact snapshot is safe again.
   await editor(page).fill(original);
   await expect(jump(page)).toHaveCount(2);
   expect(await text(diagnostics(page))).toBe(transcript);
-  await jump(page).last().click();
+  for (const index of [0, 1, 0, 1]) {
+    await page.keyboard.press("ControlOrMeta+F8");
+    await expect(jump(page).nth(index)).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
   expect(await caret(page)).toEqual([original.indexOf("two"), original.indexOf("two")]);
 });

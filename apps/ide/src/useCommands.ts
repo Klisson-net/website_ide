@@ -4,6 +4,9 @@ import { useEffect, useEffectEvent } from "react";
 export const shortcutPlatform = (): ShortcutPlatform =>
   /^Mac/.test(navigator.platform) ? "mac" : "other";
 
+export const shortcutText = (shortcut: string): string =>
+  shortcut.replace("Control", "Ctrl").replace("Meta", "⌘");
+
 /** Bind only while this workspace is mounted. */
 export function useCommands<const Id extends string, const Label extends string>(
   definitions: Readonly<Record<Id, CommandDefinition<Label>>>,

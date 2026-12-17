@@ -1,10 +1,12 @@
 import type { CommandBinding } from "@klisson/core";
 import type { Ref } from "react";
 import { FOLDER_ROOM } from "./run-view";
+import { shortcutText } from "./useCommands";
 
 const labels = {
   run: "Run",
   goToDiagnostic: "Go to source",
+  nextDiagnostic: "Focus next compiler message",
   stop: "Stop",
   offerRoom: FOLDER_ROOM.offerButton,
   confirmRoom: FOLDER_ROOM.confirmButton,
@@ -43,7 +45,7 @@ export function CommandButton({
       {content ?? labels[command.labelKey]}
       {command.shortcut && (
         <kbd dir="ltr" aria-hidden="true">
-          {command.shortcut.replace("Control", "Ctrl").replace("Meta", "⌘")}
+          {shortcutText(command.shortcut)}
         </kbd>
       )}
     </button>

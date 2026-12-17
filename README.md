@@ -8,7 +8,7 @@ The preview uses a plain text area. Saving, a terminal that accepts input during
 
 ### Compiler messages (IDE-10)
 
-Choose an underlined error or warning with a click or with Tab and Enter. The editor puts the caret at the reported position. The numbers in the transcript are Clang's original line and byte column. The editor accounts for UTF-8, including accented letters, before moving the caret.
+Click an underlined error or warning, or press Ctrl+F8 (Command+F8 on a Mac) to cycle through messages and Enter to open one. The editor puts the caret at the reported position. The numbers in the transcript are Clang's original line and byte column. The editor accounts for UTF-8, including accented letters, before moving the caret.
 
 If you edit the source during or after a build, the previous messages stay visible. Run again or restore the exact draft to enable navigation. Messages without a valid position in `main.c` stay as text. Program output is always separate and cannot create navigation buttons.
 
@@ -18,8 +18,9 @@ If you edit the source during or after a build, the previous messages stay visib
 | --------------------------------- | --------------------------- | ------------------- |
 | Run the current draft             | Ctrl+Enter                  | Command+Enter       |
 | Stop the current build or program | Ctrl+Shift+Enter            | Command+Shift+Enter |
+| Focus the next compiler message   | Ctrl+F8                     | Command+F8          |
 
-Both shortcuts work from the source and standard input boxes. Focus stays where you were typing. The buttons show the active shortcuts, and you can still reach them with Tab and activate them with Enter or Space. [How commands are bound](packages/core/README.md#workspace-commands-f-14a).
+Run and Stop work from the source and standard input boxes. Focus stays where you were typing. The buttons show the active shortcuts. When the browser includes buttons in the Tab order, you can also use Tab and then Enter or Space. [How commands are bound](packages/core/README.md#workspace-commands-f-14a).
 
 ## Requirements
 

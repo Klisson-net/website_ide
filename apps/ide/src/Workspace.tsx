@@ -6,7 +6,7 @@ import {
   type StreamCounts,
 } from "@klisson/browser-runtime";
 import { createFileId, type SourceRange } from "@klisson/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CommandButton } from "./CommandButton";
 import { CompilerMessages } from "./CompilerMessages";
 import {
@@ -18,6 +18,7 @@ import {
 } from "./folder-room";
 import { OutputView } from "./OutputView";
 import {
+  compilerTranscript,
   cutNotices,
   downloadProgress,
   FOLDER_ROOM,
@@ -184,6 +185,13 @@ export function Workspace() {
 
   const outcome = view.kind === "done" ? view.outcome : null;
   const compiled = view.kind === "done" ? view.source : "";
+  const messageBox = useRef<HTMLPreElement>(null);
+  const diagnostics = outcome !== null && "diagnostics" in outcome ? outcome.diagnostics : null;
+  const transcript = useMemo(
+    () => compilerTranscript(diagnostics, fileId, compiled),
+    [diagnostics, fileId, compiled],
+  );
+  const current = source === compiled;
   const navigate = useCallback(
     (range: SourceRange): void => {
       const field = editor.current;
@@ -214,6 +222,19 @@ export function Workspace() {
       enabled: running,
       shortcuts: { other: "Control+Shift+Enter", mac: "Meta+Shift+Enter" },
       execute: stop,
+    },
+    "klisson.nextDiagnostic": {
+      labelKey: "nextDiagnostic",
+      enabled: current && transcript.hasTarget,
+      shortcuts: { other: "Control+F8", mac: "Meta+F8" },
+      execute: () => {
+        // Some systems skip buttons in Tab order. Keep a direct keyboard route
+        // through just the navigable messages, wrapping after the last one.
+        const buttons = messageBox.current?.querySelectorAll("button");
+        if (!buttons?.length) return;
+        const index = Array.from(buttons).findIndex((button) => button === document.activeElement);
+        buttons.item((index + 1) % buttons.length).focus();
+      },
     },
     "klisson.folder.offer": {
       labelKey: "offerRoom",
@@ -331,10 +352,10 @@ export function Workspace() {
       )}
 
       <CompilerMessages
-        transcript={outcome !== null && "diagnostics" in outcome ? outcome.diagnostics : null}
-        fileId={fileId}
-        compiled={compiled}
-        current={source === compiled}
+        ref={messageBox}
+        transcript={transcript}
+        shortcut={commands.get("klisson.nextDiagnostic").shortcut}
+        current={current}
         navigate={navigate}
       />
 

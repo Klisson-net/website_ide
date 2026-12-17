@@ -5,6 +5,8 @@
  * the page shows about a run is in one place, ready for translation.
  */
 import {
+  clangDiagnostics,
+  SOURCE_FILE,
   isCut,
   WASI_MODULE,
   type BundleProgress,
@@ -18,6 +20,19 @@ import {
   type RunStage,
   type StreamCounts,
 } from "@klisson/browser-runtime";
+import type { FileId } from "@klisson/core";
+
+/** Parse once per build so the keyboard command and the panel agree on the available locations. */
+export function compilerTranscript(transcript: string | null, fileId: FileId, compiled: string) {
+  const text = transcript === null ? "" : transcript.trimEnd() || "None";
+  const source = { id: fileId, path: SOURCE_FILE, text: compiled };
+  const diagnostics = clangDiagnostics(text, [source]);
+  const byLine = new Map(diagnostics.map((d) => [d.outputLine, d]));
+  return {
+    hasTarget: diagnostics.some((d) => d.range !== null),
+    rows: text.split("\n").map((line, index) => ({ line, diagnostic: byLine.get(index) })),
+  };
+}
 
 export type RunView =
   | { readonly kind: "idle" }

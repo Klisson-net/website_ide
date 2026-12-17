@@ -2,16 +2,16 @@ import { createFileId } from "@klisson/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { CompilerMessages } from "./CompilerMessages";
+import { compilerTranscript } from "./run-view";
 
 const fileId = createFileId(crypto);
 function render(transcript: string | null, current = true) {
   return renderToStaticMarkup(
     <CompilerMessages
-      fileId={fileId}
-      compiled={"int value;\n"}
+      shortcut="Control+F8"
       current={current}
       navigate={vi.fn()}
-      transcript={transcript}
+      transcript={compilerTranscript(transcript, fileId, "int value;\n")}
     />,
   );
 }
@@ -50,6 +50,16 @@ describe("CompilerMessages", () => {
     expect(html).toContain(line);
     expect(html).not.toContain("<button");
     expect(html).not.toContain('class="hint"');
+  });
+
+  it("advertises the next-message command only when there is a current target", () => {
+    const line = "main.c:1:5: warning: unused";
+    const html = render(line);
+    expect(html).toContain('aria-keyshortcuts="Control+F8"');
+    expect(html).toContain("Ctrl+F8");
+    expect(render(line, false)).not.toContain("F8");
+    expect(render(null)).not.toContain("F8");
+    expect(render("wasm-ld: error: missing")).not.toContain("F8");
   });
 
   it("shows the old warning without a jump action after editing", () => {

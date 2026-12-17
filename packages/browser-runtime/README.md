@@ -144,6 +144,12 @@ A limit that ends the run gives a `limit-exceeded` outcome that names it in `lim
 | `-Wl,--import-memory`       | The runner creates the program's memory, with the memory limit as its maximum (WEB-08)                      |
 | `-Wl,--export-memory`       | The program also exports its memory, as WASI programs do; the runner's WASI host uses the memory it created |
 
+## Structured compiler messages (CORE-04)
+
+`clangDiagnostics(output, sources)` reads the pinned Clang and LLD plain-text headers. Each message names its zero-based line in the original output, so a client can keep the entire transcript, including unrecognised lines, excerpts and caret rows. Pass only the [sources used in this build](../core/README.md#compiler-diagnostics-core-04). The adapter accepts Clang's leading `./` on a quoted include and otherwise matches the exact project path. It gives a caret at the reported position, without guessing token lengths from the printed tildes.
+
+Compiler output is untrusted text. A `#line` directive can change the reported path and line. Only a mapped range can navigate, and only in the matching snapshot. A directive naming an existing project file can still point at an unexpected place in it. The adapter does not interpret terminal escapes, open paths or change the compiler flags or the run result.
+
 ## How a run ends
 
 | Outcome            | When                                                                                   | What it carries                                                                                               |

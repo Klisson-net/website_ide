@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@bjorn3/browser_wasi_shim": "catalog:",
+    "@klisson/core": "workspace:*",
     "@klisson/toolchain": "workspace:*",
     "@yowasp/clang": "catalog:"
   },

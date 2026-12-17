@@ -79,3 +79,4 @@ export {
 } from "./streams.ts";
 export { DEFAULT_FORWARD_POLICY, type ForwardPolicy, type OutputBatch } from "./forward.ts";
 export type { BundleErrorCode, BundleProgress } from "@klisson/toolchain";
+export { clangDiagnostics, type ClangDiagnostic } from "./diagnostics.ts";
